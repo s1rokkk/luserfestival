@@ -1,0 +1,58 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) as string | undefined;
+
+export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+
+export const supabase: SupabaseClient = isSupabaseConfigured
+  ? createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    })
+  : createClient("https://placeholder.supabase.co", "placeholder-key", {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+export type Country = {
+  id: string;
+  name: string;
+  flag: string | null;
+  flag_image_url: string | null;
+  photo_url: string | null;
+  song_title: string | null;
+  artist: string | null;
+  duration: string | null;
+  position: number;
+  manual_televote: number | null;
+};
+
+export type AppSettings = {
+  id: boolean;
+  voting_open: boolean;
+  jury_voting_open: boolean;
+  show_results: boolean;
+  winners_visible: boolean;
+  winners_title: string;
+  winners_subtitle: string | null;
+};
+
+export type UserProfile = {
+  id: string;
+  telegram_id: number | null;
+  username: string;
+  first_name: string | null;
+  photo_url: string | null;
+  role: "admin" | "user";
+  country_id: string | null;
+  created_at: string;
+};
+
+export type JuryWhitelistEntry = {
+  username: string;
+  country_id: string | null;
+  created_at: string;
+};
