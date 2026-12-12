@@ -23,8 +23,19 @@ import {
   type JurorBallotExport,
 } from "@/lib/scoring";
 
-type TvVoteRow = { user_id: string; country_id: string; amount: number };
-type JuryVoteRow = { user_id: string; country_id: string; points: number };
+type TvVoteRow = {
+  user_id: string;
+  country_id: string;
+  amount: number;
+  stage?: "semi" | "final";
+};
+
+type JuryVoteRow = {
+  user_id: string;
+  country_id: string;
+  points: number;
+  stage?: "semi" | "final";
+};
 
 const emptyCountryForm = {
   name: "",
@@ -85,7 +96,6 @@ export function AdminPage() {
   const [juryVotes, setJuryVotes] = useState<JuryVoteRow[]>([]);
   const [manualInputs, setManualInputs] = useState<Record<string, string>>({});
 
-  // Белый список жюри — форма добавления (одного или сразу списком)
   const [newJurorHandles, setNewJurorHandles] = useState("");
   const [newJurorCountryId, setNewJurorCountryId] = useState("");
 
@@ -104,8 +114,8 @@ export function AdminPage() {
       supabase.from("settings").select("*").eq("id", true).maybeSingle(),
       supabase.from("profiles").select("*").order("created_at"),
       supabase.from("jury_whitelist").select("*").order("created_at"),
-      supabase.from("tv_votes").select("user_id, country_id, amount"),
-      supabase.from("jury_votes").select("user_id, country_id, points"),
+      supabase.from("tv_votes").select("user_id, country_id, amount, stage"),
+      supabase.from("jury_votes").select("user_id, country_id, points, stage"),
     ]);
 
     const cList = (cRes.data as Country[]) ?? [];
@@ -131,6 +141,26 @@ export function AdminPage() {
     else setLoading(false);
   }, [isAdmin]);
 
+  const currentStage: "semi" | "final" = settings?.stage === "final" ? "final" : "semi";
+
+  const stageCountries = useMemo(
+    () =>
+      currentStage === "final"
+        ? countries.filter((c) => c.in_final !== false)
+        : countries,
+    [countries, currentStage],
+  );
+
+  const stageTvVotes = useMemo(
+    () => tvVotes.filter((v) => (v.stage ?? "semi") === currentStage),
+    [tvVotes, currentStage],
+  );
+
+  const stageJuryVotes = useMemo(
+    () => juryVotes.filter((j) => (j.stage ?? "semi") === currentStage),
+    [juryVotes, currentStage],
+  );
+
   const whitelistMap = useMemo(
     () => new Map(whitelist.map((w) => [w.username.toLowerCase(), w])),
     [whitelist],
@@ -143,8 +173,8 @@ export function AdminPage() {
 
   const { rows, pool } = useMemo(() => {
     const rawMap = new Map<string, { raw: number; voters: number }>();
-    for (const c of countries) {
-      const siteVotes = tvVotes.filter((v) => v.country_id === c.id);
+    for (const c of stageCountries) {
+      const siteVotes = stageTvVotes.filter((v) => v.country_id === c.id);
       const siteSum = siteVotes.reduce((s, v) => s + v.amount, 0);
       const manualVal = manualInputs[c.id]?.trim();
       const parsedManual = manualVal !== "" && manualVal !== undefined ? Number(manualVal) : null;
@@ -155,11 +185,11 @@ export function AdminPage() {
       rawMap.set(c.id, { raw: effectiveRaw, voters: siteVotes.length });
     }
     const juryMap = new Map<string, number>();
-    for (const j of juryVotes) {
+    for (const j of stageJuryVotes) {
       juryMap.set(j.country_id, (juryMap.get(j.country_id) ?? 0) + j.points);
     }
-    return distributeTelevotePool(countries, rawMap, juryMap);
-  }, [countries, tvVotes, juryVotes, manualInputs]);
+    return distributeTelevotePool(stageCountries, rawMap, juryMap);
+  }, [stageCountries, stageTvVotes, stageJuryVotes, manualInputs]);
 
   if (!isAdmin) {
     return (
@@ -214,7 +244,6 @@ export function AdminPage() {
       return;
     }
 
-    // Если привязали страну к 1 юзернейму и он уже заходил на сайт — синхронизируем profiles.country_id
     if (handles.length === 1 && newJurorCountryId) {
       const existing = profileByUsername.get(handles[0]!);
       if (existing) {
@@ -336,14 +365,18 @@ export function AdminPage() {
           username: p.username,
           countryId: effectiveCountryId,
           countryName: effectiveCountryId ? (countryMap.get(effectiveCountryId) ?? null) : null,
-          votes: juryVotes
+          votes: stageJuryVotes
             .filter((j) => j.user_id === p.id)
             .map((j) => ({ countryId: j.country_id, points: j.points })),
         };
       })
       .filter((j) => j.votes.length > 0);
 
-    exportDouzePointsExcel(rows, jurors, "Luserfestival-Grand-Final-votes.xlsx");
+    const fileName =
+      currentStage === "final"
+        ? "Luserfestival-Grand-Final-votes.xlsx"
+        : "Luserfestival-Semi-Final-votes.xlsx";
+    exportDouzePointsExcel(rows, jurors, fileName);
   }
 
   return (
@@ -354,15 +387,16 @@ export function AdminPage() {
         <p className="rounded-xl bg-primary/10 p-3 text-sm font-medium text-primary">{statusMsg}</p>
       )}
 
-      {/* 1. Рубильники голосования */}
+      {/* 1. Рубильники голосования и этапы */}
       <section className="glass space-y-4 rounded-2xl p-5">
         <h2 className="text-base">Управление голосованием</h2>
-                <div className="flex flex-wrap items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void patchSettings({ stage: "semi" })}
             className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
-              (settings?.stage ?? "semi") === "semi"
+              currentStage === "semi"
                 ? "bg-primary text-primary-foreground"
                 : "border border-border bg-background text-muted-foreground"
             }`}
@@ -373,7 +407,7 @@ export function AdminPage() {
             type="button"
             onClick={() => void patchSettings({ stage: "final" })}
             className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
-              settings?.stage === "final"
+              currentStage === "final"
                 ? "bg-primary text-primary-foreground"
                 : "border border-border bg-background text-muted-foreground"
             }`}
@@ -381,18 +415,7 @@ export function AdminPage() {
             Этап: Финал (только финалисты)
           </button>
         </div>
-        <ToggleSwitch
-          checked={settings?.show_semi_results ?? false}
-          onChange={(v) => void patchSettings({ show_semi_results: v })}
-          label="Показывать результаты Полуфинала"
-          hint="Открывает таблицу Полуфинала на странице «Результаты»."
-        />
-        <ToggleSwitch
-          checked={settings?.show_final_results ?? false}
-          onChange={(v) => void patchSettings({ show_final_results: v })}
-          label="Показывать результаты Финала"
-          hint="Открывает таблицу Финала сверху на странице «Результаты»."
-        />
+
         <ToggleSwitch
           checked={settings?.voting_open ?? true}
           onChange={(v) => void patchSettings({ voting_open: v })}
@@ -406,10 +429,16 @@ export function AdminPage() {
           hint="Выключатель/включатель приёма оценок жюри (1, 2, 4, 6, 7, 8, 10, 12)."
         />
         <ToggleSwitch
-          checked={settings?.show_results ?? false}
-          onChange={(v) => void patchSettings({ show_results: v })}
-          label="Показывать результаты пользователям"
-          hint="Если выключено — таблицу результатов видит только админ."
+          checked={settings?.show_semi_results ?? false}
+          onChange={(v) => void patchSettings({ show_semi_results: v })}
+          label="Показывать результаты Полуфинала"
+          hint="Открывает таблицу Полуфинала на странице «Результаты»."
+        />
+        <ToggleSwitch
+          checked={settings?.show_final_results ?? false}
+          onChange={(v) => void patchSettings({ show_final_results: v })}
+          label="Показывать результаты Финала"
+          hint="Открывает таблицу Финала сверху на странице «Результаты»."
         />
         <ToggleSwitch
           checked={settings?.winners_visible ?? false}
@@ -448,21 +477,22 @@ export function AdminPage() {
           <button
             type="button"
             onClick={async () => {
-              if (!confirm("Удалить все голоса телеголосования и жюри?")) return;
+              const stageName = currentStage === "final" ? "Финала" : "Полуфинала";
+              if (!confirm(`Удалить все голоса ${stageName}?`)) return;
               await Promise.all([
-                supabase.from("tv_votes").delete().not("id", "is", null),
-                supabase.from("jury_votes").delete().not("id", "is", null),
+                supabase.from("tv_votes").delete().eq("stage", currentStage),
+                supabase.from("jury_votes").delete().eq("stage", currentStage),
               ]);
               await loadAll();
             }}
             className="inline-flex h-9 items-center rounded-lg border border-destructive/40 px-3 text-xs font-medium text-destructive hover:bg-destructive/10"
           >
-            Сбросить все голоса
+            Сбросить голоса ({currentStage === "final" ? "Финал" : "Полуфинал"})
           </button>
         </div>
       </section>
 
-      {/* 2. Белый список жюри (можно добавлять заранее по @username) */}
+      {/* 2. Белый список жюри */}
       <section className="glass rounded-2xl p-5">
         <div className="flex items-center gap-2">
           <Award className="size-5 text-primary" />
@@ -512,7 +542,7 @@ export function AdminPage() {
             {whitelist.map((entry) => {
               const prof = profileByUsername.get(entry.username.toLowerCase());
               const hasVotedJury = prof
-                ? juryVotes.some((j) => j.user_id === prof.id)
+                ? stageJuryVotes.some((j) => j.user_id === prof.id)
                 : false;
 
               return (
@@ -563,16 +593,17 @@ export function AdminPage() {
         )}
       </section>
 
-      {/* 3. Итоги, ввод ТВ один раз и экспорт Excel для Douze Points */}
+      {/* 3. Итоги, ввод ТВ и экспорт Excel */}
       <section className="glass rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base">Итоги и экспорт Excel для Douze Points</h2>
+            <h2 className="text-base">
+              Итоги ({currentStage === "final" ? "Финал" : "Полуфинал"}) и экспорт Excel
+            </h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Банк телеголосования: <strong>{pool}</strong> баллов (по 50 от каждой из{" "}
-              {countries.length} стран). Можно оставить пустым (берутся голоса с сайта) или один раз
-              вписать сырые баллы ТВ вручную — при выгрузке они автоматически разложатся по странам
-              (1, 2, 4, 6, 7, 8, 10, 12).
+              {stageCountries.length} стран). Можно оставить пустым (берутся голоса с сайта) или
+              вписать сырые баллы ТВ вручную.
             </p>
           </div>
           <button
@@ -609,7 +640,7 @@ export function AdminPage() {
                     <input
                       type="number"
                       min={0}
-                      placeholder={`сайт: ${tvVotes
+                      placeholder={`сайт: ${stageTvVotes
                         .filter((v) => v.country_id === r.id)
                         .reduce((s, v) => s + v.amount, 0)}`}
                       value={manualInputs[r.id] ?? ""}
@@ -654,256 +685,3 @@ export function AdminPage() {
 
       {/* 4. Управление странами */}
       <section className="glass rounded-2xl p-5">
-        <h2 className="text-base">{editingId ? "Редактировать страну" : "Добавить страну"}</h2>
-        <form onSubmit={(e) => void saveCountry(e)} className="mt-4 grid gap-3 sm:grid-cols-2">
-          <input
-            required
-            placeholder="Название страны *"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          />
-          <input
-            placeholder="Флаг (эмодзи, например 🇸🇪)"
-            value={form.flag}
-            onChange={(e) => setForm({ ...form, flag: e.target.value })}
-            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          />
-          <input
-            placeholder="Артист"
-            value={form.artist}
-            onChange={(e) => setForm({ ...form, artist: e.target.value })}
-            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          />
-          <input
-            placeholder="Название песни"
-            value={form.song_title}
-            onChange={(e) => setForm({ ...form, song_title: e.target.value })}
-            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          />
-          <input
-            placeholder="Длительность (3:00)"
-            value={form.duration}
-            onChange={(e) => setForm({ ...form, duration: e.target.value })}
-            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          />
-          <input
-            placeholder="URL фото артиста"
-            value={form.photo_url}
-            onChange={(e) => setForm({ ...form, photo_url: e.target.value })}
-            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          />
-          <div className="flex gap-2 sm:col-span-2">
-                          <button
-                type="button"
-                onClick={async () => {
-                  await supabase
-                    .from("countries")
-                    .update({ in_final: c.in_final === false })
-                    .eq("id", c.id);
-                  await loadAll();
-                }}
-                className={`rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
-                  c.in_final !== false
-                    ? "bg-primary/15 text-primary"
-                    : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {c.in_final !== false ? "В финале" : "Выбыла"}
-              </button>
-              type="submit"
-              className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground"
-            >
-              {editingId ? "Сохранить изменения" : "Добавить страну"}
-            </button>
-            {editingId && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingId(null);
-                  setForm(emptyCountryForm);
-                }}
-                className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-xs"
-              >
-                Отмена
-              </button>
-            )}
-          </div>
-        </form>
-
-        <ul className="mt-5 divide-y divide-border border-t border-border">
-          {countries.map((c, idx) => (
-            <li key={c.id} className="flex items-center gap-3 py-2.5 text-sm">
-              <span className="w-5 text-xs text-muted-foreground">{idx + 1}</span>
-              <span className="text-lg">{c.flag || "🏳️"}</span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{c.name}</p>
-                {(c.artist || c.song_title) && (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {c.artist}
-                    {c.artist && c.song_title ? " — " : ""}
-                    {c.song_title}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => void moveCountry(idx, -1)}
-                className="p-1 text-muted-foreground hover:text-foreground"
-              >
-                <ArrowUp className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => void moveCountry(idx, 1)}
-                className="p-1 text-muted-foreground hover:text-foreground"
-              >
-                <ArrowDown className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingId(c.id);
-                  setForm({
-                    name: c.name,
-                    flag: c.flag ?? "",
-                    artist: c.artist ?? "",
-                    song_title: c.song_title ?? "",
-                    duration: c.duration ?? "",
-                    photo_url: c.photo_url ?? "",
-                  });
-                }}
-                className="px-2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                Изм.
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!confirm(`Удалить ${c.name}?`)) return;
-                  await supabase.from("countries").delete().eq("id", c.id);
-                  await loadAll();
-                }}
-                className="p-1 text-destructive hover:opacity-80"
-              >
-                <Trash2 className="size-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* 5. Участники Telegram и быстрые переключатели жюри */}
-      <section className="glass rounded-2xl p-5">
-        <h2 className="text-base">Все вошедшие участники Telegram ({profiles.length})</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Здесь видны все, кто авторизовался через Telegram. Можно в один клик выдать/забрать доступ
-          к жюри, привязать страну и посмотреть все оценки.
-        </p>
-
-        <ul className="mt-4 divide-y divide-border">
-          {profiles.map((p) => {
-            const pTv = tvVotes.filter((v) => v.user_id === p.id);
-            const pJury = juryVotes
-              .filter((j) => j.user_id === p.id)
-              .sort((a, b) => b.points - a.points);
-            const cMap = new Map(countries.map((c) => [c.id, c.name]));
-            const inWhitelist = whitelistMap.has(p.username.toLowerCase());
-            const effectiveCountryId =
-              whitelistMap.get(p.username.toLowerCase())?.country_id ?? p.country_id ?? "";
-
-            return (
-              <li key={p.id} className="py-4 text-sm">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="min-w-0 flex-1 font-bold">
-                    @{p.username}{" "}
-                    {p.role === "admin" && (
-                      <span className="ml-1 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">
-                        ADMIN
-                      </span>
-                    )}
-                  </span>
-                  {p.role !== "admin" && (
-                    <button
-                      type="button"
-                      onClick={() => void toggleUserJuryStatus(p)}
-                      className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                        inWhitelist
-                          ? "bg-primary/15 text-primary hover:bg-primary/25"
-                          : "border border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
-                      }`}
-                    >
-                      <Award className="size-3.5" />
-                      {inWhitelist ? "В жюри ✓" : "+ В жюри"}
-                    </button>
-                  )}
-                  <select
-                    value={effectiveCountryId}
-                    onChange={async (e) => {
-                      const nextCid = e.target.value || null;
-                      await supabase
-                        .from("profiles")
-                        .update({ country_id: nextCid })
-                        .eq("id", p.id);
-                      if (inWhitelist) {
-                        await supabase
-                          .from("jury_whitelist")
-                          .update({ country_id: nextCid })
-                          .eq("username", p.username.toLowerCase());
-                      }
-                      await loadAll();
-                    }}
-                    className="h-8 rounded-lg border border-input bg-background px-2 text-xs"
-                  >
-                    <option value="">Без страны (в Excel как @{p.username})</option>
-                    {countries.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.flag ? `${c.flag} ` : ""}
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await Promise.all([
-                        supabase.from("tv_votes").delete().eq("user_id", p.id),
-                        supabase.from("jury_votes").delete().eq("user_id", p.id),
-                      ]);
-                      await loadAll();
-                    }}
-                    className="text-xs text-muted-foreground hover:text-foreground"
-                  >
-                    Очистить голоса
-                  </button>
-                </div>
-
-                {pTv.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                    <span className="text-muted-foreground">ТВ:</span>
-                    {pTv.map((v) => (
-                      <span key={v.country_id} className="rounded bg-secondary px-2 py-0.5">
-                        {cMap.get(v.country_id)} — <strong>{v.amount}</strong>
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {pJury.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                    <span className="font-medium text-[#229ED9]">Жюри:</span>
-                    {pJury.map((j) => (
-                      <span key={j.points} className="rounded bg-[#229ED9]/10 px-2 py-0.5">
-                        <strong>{j.points}</strong> — {cMap.get(j.country_id)}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    </div>
-  );
-}
