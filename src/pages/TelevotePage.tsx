@@ -1,7 +1,3 @@
-
-Значок TSX-файла
-TelevotePage
-
 import { useEffect, useMemo, useState } from "react";
 import { Lock, Minus, Plus } from "lucide-react";
 import { supabase, type AppSettings, type Country } from "@/lib/supabase";
