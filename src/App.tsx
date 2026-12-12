@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { SiteHeader } from "@/components/SiteHeader";
 import { CountdownBanner } from "@/components/CountdownBanner";
@@ -9,9 +9,13 @@ import { ResultsPage } from "@/pages/ResultsPage";
 import { WinnersPage } from "@/pages/WinnersPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { AdminPage } from "@/pages/AdminPage";
+import { QualifiersBroadcastPage } from "@/pages/QualifiersBroadcastPage";
+import { QualifiersRemotePage } from "@/pages/QualifiersRemotePage";
 
 function AppRoutes() {
   const { user, loading } = useAuth();
+  const location = useLocation();
+  const isBroadcastScreen = location.pathname === "/qualifiers";
 
   if (loading) {
     return (
@@ -19,6 +23,11 @@ function AppRoutes() {
         Загрузка…
       </div>
     );
+  }
+
+  // Чистый эфирный экран без шапки и таймеров
+  if (isBroadcastScreen) {
+    return <QualifiersBroadcastPage />;
   }
 
   return (
@@ -35,6 +44,7 @@ function AppRoutes() {
           <Route path="/winners" element={<WinnersPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/remote" element={<QualifiersRemotePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}
