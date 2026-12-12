@@ -530,6 +530,19 @@ export function AdminPage() {
           >
             Экран финалистов (ПК)
           </Link>
+          <Link
+            to="/scoreboard-remote"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground hover:bg-primary/90"
+          >
+            Пульт табло (Финал/ПФ)
+          </Link>
+          <Link
+            to="/scoreboard"
+            target="_blank"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3.5 text-xs font-medium hover:bg-secondary"
+          >
+            Табло эфира (ПК)
+          </Link>
         </div>
       </div>
       {error && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
