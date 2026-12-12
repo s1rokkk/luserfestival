@@ -685,3 +685,265 @@ export function AdminPage() {
 
       {/* 4. Управление странами */}
       <section className="glass rounded-2xl p-5">
+        <h2 className="text-base">{editingId ? "Редактировать страну" : "Добавить страну"}</h2>
+        <form onSubmit={(e) => void saveCountry(e)} className="mt-4 grid gap-3 sm:grid-cols-2">
+          <input
+            required
+            placeholder="Название страны *"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+          />
+          <input
+            placeholder="Флаг (эмодзи, например 🇸🇪)"
+            value={form.flag}
+            onChange={(e) => setForm({ ...form, flag: e.target.value })}
+            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+          />
+          <input
+            placeholder="Артист"
+            value={form.artist}
+            onChange={(e) => setForm({ ...form, artist: e.target.value })}
+            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+          />
+          <input
+            placeholder="Название песни"
+            value={form.song_title}
+            onChange={(e) => setForm({ ...form, song_title: e.target.value })}
+            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+          />
+          <input
+            placeholder="Длительность (3:00)"
+            value={form.duration}
+            onChange={(e) => setForm({ ...form, duration: e.target.value })}
+            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+          />
+          <input
+            placeholder="URL фото артиста"
+            value={form.photo_url}
+            onChange={(e) => setForm({ ...form, photo_url: e.target.value })}
+            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+          />
+          <div className="flex gap-2 sm:col-span-2">
+            <button
+              type="submit"
+              className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground"
+            >
+              {editingId ? "Сохранить изменения" : "Добавить страну"}
+            </button>
+            {editingId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  setForm(emptyCountryForm);
+                }}
+                className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-xs"
+              >
+                Отмена
+              </button>
+            )}
+          </div>
+        </form>
+
+        <ul className="mt-5 divide-y divide-border border-t border-border">
+          {countries.map((c, idx) => (
+            <li key={c.id} className="flex items-center gap-3 py-2.5 text-sm">
+              <span className="w-5 text-xs text-muted-foreground">{idx + 1}</span>
+              <span className="text-lg">{c.flag || "🏳️"}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{c.name}</p>
+                {(c.artist || c.song_title) && (
+                  <p className="truncate text-xs text-muted-foreground">
+                    {c.artist}
+                    {c.artist && c.song_title ? " — " : ""}
+                    {c.song_title}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase
+                    .from("countries")
+                    .update({ in_final: c.in_final === false })
+                    .eq("id", c.id);
+                  await loadAll();
+                }}
+                className={`rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
+                  c.in_final !== false
+                    ? "bg-primary/15 text-primary"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {c.in_final !== false ? "В финале" : "Выбыла"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void moveCountry(idx, -1)}
+                className="p-1 text-muted-foreground hover:text-foreground"
+              >
+                <ArrowUp className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void moveCountry(idx, 1)}
+                className="p-1 text-muted-foreground hover:text-foreground"
+              >
+                <ArrowDown className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(c.id);
+                  setForm({
+                    name: c.name,
+                    flag: c.flag ?? "",
+                    artist: c.artist ?? "",
+                    song_title: c.song_title ?? "",
+                    duration: c.duration ?? "",
+                    photo_url: c.photo_url ?? "",
+                  });
+                }}
+                className="px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                Изм.
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!confirm(`Удалить ${c.name}?`)) return;
+                  await supabase.from("countries").delete().eq("id", c.id);
+                  await loadAll();
+                }}
+                className="p-1 text-destructive hover:opacity-80"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* 5. Участники Telegram и быстрые переключатели жюри */}
+      <section className="glass rounded-2xl p-5">
+        <h2 className="text-base">Все вошедшие участники Telegram ({profiles.length})</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Здесь видны все, кто авторизовался через Telegram. Показаны голоса текущего этапа (
+          {currentStage === "final" ? "Финал" : "Полуфинал"}).
+        </p>
+
+        <ul className="mt-4 divide-y divide-border">
+          {profiles.map((p) => {
+            const pTv = stageTvVotes.filter((v) => v.user_id === p.id);
+            const pJury = stageJuryVotes
+              .filter((j) => j.user_id === p.id)
+              .sort((a, b) => b.points - a.points);
+            const cMap = new Map(countries.map((c) => [c.id, c.name]));
+            const inWhitelist = whitelistMap.has(p.username.toLowerCase());
+            const effectiveCountryId =
+              whitelistMap.get(p.username.toLowerCase())?.country_id ?? p.country_id ?? "";
+
+            return (
+              <li key={p.id} className="py-4 text-sm">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="min-w-0 flex-1 font-bold">
+                    @{p.username}{" "}
+                    {p.role === "admin" && (
+                      <span className="ml-1 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">
+                        ADMIN
+                      </span>
+                    )}
+                  </span>
+                  {p.role !== "admin" && (
+                    <button
+                      type="button"
+                      onClick={() => void toggleUserJuryStatus(p)}
+                      className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                        inWhitelist
+                          ? "bg-primary/15 text-primary hover:bg-primary/25"
+                          : "border border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      }`}
+                    >
+                      <Award className="size-3.5" />
+                      {inWhitelist ? "В жюри ✓" : "+ В жюри"}
+                    </button>
+                  )}
+                  <select
+                    value={effectiveCountryId}
+                    onChange={async (e) => {
+                      const nextCid = e.target.value || null;
+                      await supabase
+                        .from("profiles")
+                        .update({ country_id: nextCid })
+                        .eq("id", p.id);
+                      if (inWhitelist) {
+                        await supabase
+                          .from("jury_whitelist")
+                          .update({ country_id: nextCid })
+                          .eq("username", p.username.toLowerCase());
+                      }
+                      await loadAll();
+                    }}
+                    className="h-8 rounded-lg border border-input bg-background px-2 text-xs"
+                  >
+                    <option value="">Без страны (в Excel как @{p.username})</option>
+                    {countries.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.flag ? `${c.flag} ` : ""}
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await Promise.all([
+                        supabase
+                          .from("tv_votes")
+                          .delete()
+                          .eq("user_id", p.id)
+                          .eq("stage", currentStage),
+                        supabase
+                          .from("jury_votes")
+                          .delete()
+                          .eq("user_id", p.id)
+                          .eq("stage", currentStage),
+                      ]);
+                      await loadAll();
+                    }}
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    Очистить голоса
+                  </button>
+                </div>
+
+                {pTv.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+                    <span className="text-muted-foreground">ТВ:</span>
+                    {pTv.map((v) => (
+                      <span key={v.country_id} className="rounded bg-secondary px-2 py-0.5">
+                        {cMap.get(v.country_id)} — <strong>{v.amount}</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {pJury.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+                    <span className="font-medium text-[#229ED9]">Жюри:</span>
+                    {pJury.map((j) => (
+                      <span key={j.points} className="rounded bg-[#229ED9]/10 px-2 py-0.5">
+                        <strong>{j.points}</strong> — {cMap.get(j.country_id)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
+}
