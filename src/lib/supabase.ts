@@ -23,6 +23,7 @@ export type Country = {
   flag: string | null;
   flag_image_url: string | null;
   photo_url: string | null;
+  video_url?: string | null;
   song_title: string | null;
   artist: string | null;
   duration: string | null;
@@ -49,6 +50,24 @@ export type AppSettings = {
   reminder_at?: string | null;
   reminder_sent_at?: string | null;
   notify_votes?: boolean;
+};
+
+export type BroadcastAnimationMode =
+  | "spotlight"
+  | "slide-out"
+  | "envelope"
+  | "cinematic-clip";
+
+export type BroadcastState = {
+  id: boolean;
+  revealed_ids: string[];
+  active_country_id: string | null;
+  animation_mode: BroadcastAnimationMode;
+  text_case: "upper" | "capitalize";
+  bar_height: number;
+  show_video: boolean;
+  trigger_nonce: number;
+  updated_at?: string;
 };
 
 export type UserProfile = {
