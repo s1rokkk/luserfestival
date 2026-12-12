@@ -357,6 +357,42 @@ export function AdminPage() {
       {/* 1. Рубильники голосования */}
       <section className="glass space-y-4 rounded-2xl p-5">
         <h2 className="text-base">Управление голосованием</h2>
+                <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void patchSettings({ stage: "semi" })}
+            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
+              (settings?.stage ?? "semi") === "semi"
+                ? "bg-primary text-primary-foreground"
+                : "border border-border bg-background text-muted-foreground"
+            }`}
+          >
+            Этап: Полуфинал (все страны)
+          </button>
+          <button
+            type="button"
+            onClick={() => void patchSettings({ stage: "final" })}
+            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
+              settings?.stage === "final"
+                ? "bg-primary text-primary-foreground"
+                : "border border-border bg-background text-muted-foreground"
+            }`}
+          >
+            Этап: Финал (только финалисты)
+          </button>
+        </div>
+        <ToggleSwitch
+          checked={settings?.show_semi_results ?? false}
+          onChange={(v) => void patchSettings({ show_semi_results: v })}
+          label="Показывать результаты Полуфинала"
+          hint="Открывает таблицу Полуфинала на странице «Результаты»."
+        />
+        <ToggleSwitch
+          checked={settings?.show_final_results ?? false}
+          onChange={(v) => void patchSettings({ show_final_results: v })}
+          label="Показывать результаты Финала"
+          hint="Открывает таблицу Финала сверху на странице «Результаты»."
+        />
         <ToggleSwitch
           checked={settings?.voting_open ?? true}
           onChange={(v) => void patchSettings({ voting_open: v })}
@@ -658,7 +694,23 @@ export function AdminPage() {
             className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
           />
           <div className="flex gap-2 sm:col-span-2">
-            <button
+                          <button
+                type="button"
+                onClick={async () => {
+                  await supabase
+                    .from("countries")
+                    .update({ in_final: c.in_final === false })
+                    .eq("id", c.id);
+                  await loadAll();
+                }}
+                className={`rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
+                  c.in_final !== false
+                    ? "bg-primary/15 text-primary"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {c.in_final !== false ? "В финале" : "Выбыла"}
+              </button>
               type="submit"
               className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground"
             >
