@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   ExternalLink,
   Film,
+  Palette,
   RotateCcw,
   Sparkles,
   Tv,
@@ -20,17 +21,17 @@ const ANIMATIONS: { id: BroadcastAnimationMode; title: string; desc: string }[] 
   {
     id: "spotlight",
     title: "Написать страну на экране",
-    desc: "Крупный флаг и название по центру экрана, затем плашка встаёт в сетку",
+    desc: "Крупный флаг и название по центру экрана, затем плашка встаёт в финалисты",
   },
   {
     id: "slide-out",
     title: "Выдвинуть плашку из списка",
-    desc: "На экране весь список полуфинала — выбранная плашка выезжает в финалисты",
+    desc: "Выбранная плашка плавно выезжает из левого списка в правую колонку",
   },
   {
     id: "envelope",
     title: "Конверт Евровидения",
-    desc: "Торжественное раскрытие с плашкой «В финал проходит» и свечением",
+    desc: "Торжественное раскрытие с плашкой «QUALIFIED FOR THE FINAL»",
   },
   {
     id: "cinematic-clip",
@@ -48,10 +49,15 @@ export function QualifiersRemotePage() {
     active_country_id: null,
     animation_mode: "spotlight",
     text_case: "upper",
-    bar_height: 76,
+    bar_height: 68,
     show_video: true,
+    bg_color: "#070514",
+    bg_image_url: "",
+    qualifiers_quota: 10,
     trigger_nonce: 0,
   });
+  const [bgColorInput, setBgColorInput] = useState("#070514");
+  const [bgImageInput, setBgImageInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -61,7 +67,12 @@ export function QualifiersRemotePage() {
       supabase.from("broadcast_state").select("*").eq("id", true).maybeSingle(),
     ]);
     if (cRes.data) setCountries(cRes.data as Country[]);
-    if (bRes.data) setState((prev) => ({ ...prev, ...(bRes.data as BroadcastState) }));
+    if (bRes.data) {
+      const loaded = bRes.data as BroadcastState;
+      setState((prev) => ({ ...prev, ...loaded }));
+      setBgColorInput(loaded.bg_color || "#070514");
+      setBgImageInput(loaded.bg_image_url || "");
+    }
     setLoading(false);
   }
 
@@ -128,7 +139,7 @@ export function QualifiersRemotePage() {
             Пульт эфира (с телефона)
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            Откройте на компьютере экран эфира, а здесь нажимайте на страны — они сразу появятся на экране без курсора.
+            Слева — непрошедшие страны, справа — финалисты. Когда наберётся нужное число финалистов, левая колонка станет полупрозрачной с заголовком «Not Qualified».
           </p>
         </div>
         <Link
@@ -141,11 +152,79 @@ export function QualifiersRemotePage() {
         </Link>
       </div>
 
+      {/* Настройки фона трансляции */}
+      <section className="glass space-y-3 rounded-2xl p-4">
+        <div className="flex items-center gap-2 text-sm font-bold">
+          <Palette className="size-4 text-primary" />
+          Фон экрана трансляции
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="mb-1 text-xs font-medium">Цвет фона (HEX-код)</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={/^#[0-9a-fA-F]{6}$/.test(bgColorInput) ? bgColorInput : "#070514"}
+                onChange={(e) => setBgColorInput(e.target.value)}
+                className="h-9 w-11 cursor-pointer rounded-lg border border-input bg-background p-0.5"
+              />
+              <input
+                type="text"
+                value={bgColorInput}
+                onChange={(e) => setBgColorInput(e.target.value)}
+                placeholder="#070514"
+                className="h-9 flex-1 rounded-lg border border-input bg-background px-3 font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-xs font-medium">Картинка фона (URL с интернета)</p>
+            <input
+              type="text"
+              value={bgImageInput}
+              onChange={(e) => setBgImageInput(e.target.value)}
+              placeholder="https://... (оставьте пустым для цвета)"
+              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void pushState({
+                bg_color: bgColorInput.trim() || "#070514",
+                bg_image_url: bgImageInput.trim() || null,
+              })
+            }
+            className="inline-flex h-8 items-center rounded-lg bg-primary px-3.5 text-xs font-bold text-primary-foreground hover:bg-primary/90"
+          >
+            Применить фон
+          </button>
+          {bgImageInput && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setBgImageInput("");
+                void pushState({ bg_image_url: null });
+              }}
+              className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-xs text-muted-foreground hover:bg-secondary"
+            >
+              Убрать картинку
+            </button>
+          )}
+        </div>
+      </section>
+
       {/* Настройки отображения */}
       <section className="glass space-y-4 rounded-2xl p-4">
         <div className="flex items-center gap-2 text-sm font-bold">
           <Sparkles className="size-4 text-primary" />
-          Анимация прохода
+          Анимация и параметры плашек
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           {ANIMATIONS.map((a) => (
@@ -165,9 +244,9 @@ export function QualifiersRemotePage() {
           ))}
         </div>
 
-        <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-3">
+        <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-4">
           <div>
-            <p className="mb-1.5 text-xs font-medium">Регистр названий</p>
+            <p className="mb-1.5 text-xs font-medium">Регистр</p>
             <div className="flex gap-1.5">
               <button
                 type="button"
@@ -196,11 +275,11 @@ export function QualifiersRemotePage() {
 
           <div>
             <p className="mb-1.5 text-xs font-medium">
-              Высота плашки: <strong>{state.bar_height}px</strong>
+              Высота: <strong>{state.bar_height}px</strong>
             </p>
             <input
               type="range"
-              min={52}
+              min={48}
               max={120}
               step={4}
               value={state.bar_height}
@@ -208,8 +287,24 @@ export function QualifiersRemotePage() {
               className="w-full accent-primary"
             />
             <p className="text-[10px] text-muted-foreground">
-              Радиус: {state.bar_height / 4}px · Шрифт: {state.bar_height / 2}px
+              Радиус {state.bar_height / 4}px · Шрифт {state.bar_height / 2}px
             </p>
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-xs font-medium">Сколько в финал</p>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={state.qualifiers_quota ?? 10}
+              onChange={(e) =>
+                void pushState({
+                  qualifiers_quota: Math.max(1, Math.min(30, Number(e.target.value) || 10)),
+                })
+              }
+              className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs font-bold"
+            />
           </div>
 
           <div>
@@ -217,14 +312,14 @@ export function QualifiersRemotePage() {
             <button
               type="button"
               onClick={() => void pushState({ show_video: !state.show_video })}
-              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold ${
+              className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-bold ${
                 state.show_video
                   ? "bg-primary/15 text-primary"
                   : "border border-border bg-background text-muted-foreground"
               }`}
             >
               <Film className="size-3.5" />
-              {state.show_video ? "Включены" : "Выключены"}
+              {state.show_video ? "Вкл" : "Выкл"}
             </button>
           </div>
         </div>
@@ -234,7 +329,7 @@ export function QualifiersRemotePage() {
       <section className="glass space-y-3 rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-bold">
-            Нажми на страну для показа ({state.revealed_ids.length} объявлено)
+            Нажми на страну ({state.revealed_ids.length} / {state.qualifiers_quota ?? 10})
           </p>
           <div className="flex gap-2">
             <button

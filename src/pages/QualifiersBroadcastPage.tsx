@@ -7,8 +7,11 @@ const DEFAULT_STATE: BroadcastState = {
   active_country_id: null,
   animation_mode: "spotlight",
   text_case: "upper",
-  bar_height: 76,
+  bar_height: 68,
   show_video: true,
+  bg_color: "#070514",
+  bg_image_url: null,
+  qualifiers_quota: 10,
   trigger_nonce: 0,
 };
 
@@ -16,7 +19,6 @@ function formatCountryName(name: string, mode: "upper" | "capitalize"): string {
   const clean = name.trim();
   if (!clean) return "";
   if (mode === "upper") return clean.toUpperCase();
-  // Title Case для английских названий из нескольких слов (United Kingdom, San Marino и т.д.)
   return clean
     .toLowerCase()
     .replace(/(^|[\s-])([a-zа-яё])/gi, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
@@ -44,7 +46,7 @@ function CountryFlag({
         src={country.flag_image_url}
         alt={country.name}
         style={{ width: flagW, height: flagH, borderRadius }}
-        className="shrink-0 object-cover shadow-md"
+        className="shrink-0 object-cover"
       />
     );
   }
@@ -52,7 +54,7 @@ function CountryFlag({
   return (
     <div
       style={{ width: flagW, height: flagH, borderRadius, fontSize: Math.round(flagH * 0.6) }}
-      className="flex shrink-0 items-center justify-center bg-white/10"
+      className="flex shrink-0 items-center justify-center bg-black/10"
     >
       {country.flag || "🏳️"}
     </div>
@@ -86,11 +88,11 @@ function CountryPill({
         paddingRight: `${Math.round(barHeight * 0.32)}px`,
         gap: `${Math.round(barHeight * 0.24)}px`,
       }}
-      className={`flex items-center overflow-hidden border transition-all duration-700 ease-out ${
+      className={`flex w-full max-w-[360px] items-center overflow-hidden bg-white shadow-lg transition-all duration-700 ease-out ${
         highlight
-          ? "border-fuchsia-400/90 bg-gradient-to-r from-fuchsia-600/90 via-purple-600/90 to-indigo-600/90 shadow-[0_0_35px_rgba(217,70,239,0.55)] scale-[1.02]"
-          : "border-white/15 bg-white/10 backdrop-blur-md"
-      } ${dimmed ? "opacity-30 scale-95" : "opacity-100"} ${
+          ? "ring-4 ring-fuchsia-400/90 shadow-[0_0_32px_rgba(217,70,239,0.55)] scale-[1.03]"
+          : "ring-1 ring-black/10"
+      } ${dimmed ? "opacity-40" : "opacity-100"} ${
         slidingOut ? "translate-x-16 opacity-0 scale-105" : "translate-x-0"
       }`}
     >
@@ -99,8 +101,9 @@ function CountryPill({
         style={{
           fontSize: `${fontSize}px`,
           lineHeight: 1,
+          color: "#2B2B2B",
         }}
-        className="truncate font-bold tracking-tight text-white drop-shadow-sm"
+        className="truncate font-bold tracking-tight"
       >
         {formatCountryName(country.name, textCase)}
       </span>
@@ -170,7 +173,10 @@ export function QualifiersBroadcastPage() {
             prev.animation_mode === next.animation_mode &&
             prev.text_case === next.text_case &&
             prev.bar_height === next.bar_height &&
-            prev.show_video === next.show_video
+            prev.show_video === next.show_video &&
+            prev.bg_color === next.bg_color &&
+            prev.bg_image_url === next.bg_image_url &&
+            prev.qualifiers_quota === next.qualifiers_quota
           ) {
             return prev;
           }
@@ -189,7 +195,6 @@ export function QualifiersBroadcastPage() {
 
   const countryMap = useMemo(() => new Map(countries.map((c) => [c.id, c])), [countries]);
 
-  // Запуск анимации и видео (работает во всех 4 режимах)
   useEffect(() => {
     if (!state.trigger_nonce || state.trigger_nonce === lastNonceRef.current) return;
     lastNonceRef.current = state.trigger_nonce;
@@ -212,7 +217,6 @@ export function QualifiersBroadcastPage() {
       }, 850);
       timerRef.current.push(tSlide);
 
-      // Если у страны есть видео — сразу после выдвижения плашки показываем видео-отрывок
       if (hasVideo) {
         const tStart = window.setTimeout(() => {
           setOverlayCountry(target);
@@ -229,7 +233,6 @@ export function QualifiersBroadcastPage() {
       return;
     }
 
-    // Для spotlight, envelope и cinematic-clip
     setOverlayCountry(target);
     setOverlayPhase("enter");
 
@@ -245,6 +248,8 @@ export function QualifiersBroadcastPage() {
     timerRef.current.push(t1, t2, t3);
   }, [state.trigger_nonce, state.active_country_id, state.animation_mode, state.show_video, countryMap]);
 
+  const revealedSet = useMemo(() => new Set(state.revealed_ids ?? []), [state.revealed_ids]);
+
   const revealedCountries = useMemo(
     () =>
       (state.revealed_ids ?? [])
@@ -253,86 +258,95 @@ export function QualifiersBroadcastPage() {
     [state.revealed_ids, countryMap],
   );
 
-  const revealedSet = useMemo(() => new Set(state.revealed_ids ?? []), [state.revealed_ids]);
-  const barHeight = Math.max(44, Math.min(140, state.bar_height || 76));
-  const isSlideMode = state.animation_mode === "slide-out";
+  // Слева — те, кто ещё не прошёл (кроме момента выезда текущей плашки)
+  const remainingCountries = useMemo(
+    () => countries.filter((c) => !revealedSet.has(c.id) || slidingId === c.id),
+    [countries, revealedSet, slidingId],
+  );
+
+  const quota = Math.max(1, state.qualifiers_quota || 10);
+  const isComplete = revealedCountries.length >= quota;
+  const barHeight = Math.max(44, Math.min(120, state.bar_height || 68));
+  const bgColor = (state.bg_color || "#070514").trim() || "#070514";
+  const bgImageUrl = (state.bg_image_url || "").trim();
 
   return (
-    <div className="relative min-h-screen w-full cursor-none select-none overflow-hidden bg-[#070514] text-white">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(168,85,247,0.28),_transparent_60%),radial-gradient(ellipse_at_bottom_right,_rgba(59,130,246,0.22),_transparent_55%)]" />
+    <div
+      style={{
+        backgroundColor: bgColor,
+        ...(bgImageUrl
+          ? {
+              backgroundImage: `url("${bgImageUrl}")`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+            }
+          : {}),
+      }}
+      className="relative min-h-screen w-full cursor-none select-none overflow-hidden text-white"
+    >
+      {/* Лёгкое затемнение поверх фоновой картинки для читаемости заголовков */}
+      {bgImageUrl && <div className="pointer-events-none absolute inset-0 bg-black/35" />}
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-[1600px] flex-col justify-center px-8 py-8">
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-[1520px] flex-col justify-center px-8 py-8">
         <div className="mb-6 flex items-center justify-between">
-          <div className="text-xs font-bold tracking-[0.28em] text-fuchsia-300/80 uppercase">
+          <div className="text-xs font-bold tracking-[0.28em] text-white/85 uppercase drop-shadow">
             LUSERFESTIVAL · QUALIFIERS
           </div>
-          <div className="rounded-full border border-white/15 bg-white/5 px-4 py-1 text-sm font-bold text-white/80">
-            {revealedCountries.length} / 10
+          <div className="rounded-full border border-white/25 bg-black/30 px-4 py-1 text-sm font-bold text-white backdrop-blur-sm">
+            {revealedCountries.length} / {quota}
           </div>
         </div>
 
-        {isSlideMode ? (
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-            <div className="space-y-2.5">
-              <p className="mb-3 text-xs font-bold tracking-[0.2em] text-white/50 uppercase">
-                Semi-Finalists
-              </p>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {countries.map((c) => {
-                  const isQualified = revealedSet.has(c.id);
-                  const isSliding = slidingId === c.id;
-                  return (
-                    <CountryPill
-                      key={c.id}
-                      country={c}
-                      barHeight={Math.min(barHeight, 64)}
-                      textCase={state.text_case}
-                      dimmed={isQualified && !isSliding}
-                      slidingOut={isSliding}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <p className="mb-3 text-xs font-bold tracking-[0.2em] text-fuchsia-300 uppercase">
-                Qualified for the Final
-              </p>
-              <div className="space-y-3">
-                {revealedCountries.map((c) => (
-                  <div key={c.id} className="animate-rise">
-                    <CountryPill
-                      country={c}
-                      barHeight={barHeight}
-                      textCase={state.text_case}
-                      highlight={c.id === state.active_country_id}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {revealedCountries.map((c) => (
-              <div key={c.id} className="animate-rise">
+        {/* Слева — ещё не прошедшие / Not Qualified; Справа — Финалисты */}
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
+          {/* ЛЕВАЯ КОЛОНКА: ещё не прошедшие */}
+          <div className="flex flex-col items-start">
+            <p
+              className={`mb-4 text-sm font-bold tracking-[0.2em] uppercase drop-shadow transition-colors duration-500 ${
+                isComplete ? "text-white/70" : "text-white/90"
+              }`}
+            >
+              {isComplete ? "Not Qualified" : "Semi-Finalists"}
+            </p>
+            <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+              {remainingCountries.map((c) => (
                 <CountryPill
+                  key={c.id}
                   country={c}
-                  barHeight={barHeight}
+                  barHeight={Math.min(barHeight, 62)}
                   textCase={state.text_case}
-                  highlight={c.id === state.active_country_id}
+                  dimmed={isComplete}
+                  slidingOut={slidingId === c.id}
                 />
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        )}
+
+          {/* ПРАВАЯ КОЛОНКА: Финалисты */}
+          <div className="flex flex-col items-end">
+            <p className="mb-4 w-full max-w-[740px] text-right text-sm font-bold tracking-[0.2em] text-white uppercase drop-shadow">
+              Qualified for the Final
+            </p>
+            <div className="grid w-full max-w-[740px] grid-cols-1 justify-items-end gap-3 sm:grid-cols-2">
+              {revealedCountries.map((c) => (
+                <div key={c.id} className="animate-rise flex w-full justify-end">
+                  <CountryPill
+                    country={c}
+                    barHeight={barHeight}
+                    textCase={state.text_case}
+                    highlight={c.id === state.active_country_id}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Полноэкранный оверлей анимации и видео */}
       {overlayCountry && overlayPhase !== "idle" && (
         <div
-          className={`fixed inset-0 z-50 flex items-center justify-center bg-[#070514]/92 backdrop-blur-xl transition-opacity duration-500 ${
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-xl transition-opacity duration-500 ${
             overlayPhase === "show" ? "opacity-100" : "opacity-0"
           }`}
         >
@@ -346,7 +360,7 @@ export function QualifiersBroadcastPage() {
             />
           )}
 
-          <div className="absolute inset-0 bg-gradient-to-t from-[#070514] via-transparent to-[#070514]/60" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/50" />
 
           <div
             className={`relative z-10 flex flex-col items-center px-6 text-center transition-all duration-700 ease-out ${
@@ -358,7 +372,7 @@ export function QualifiersBroadcastPage() {
             }`}
           >
             {state.animation_mode === "envelope" && (
-              <div className="mb-6 rounded-full border border-fuchsia-400/50 bg-fuchsia-500/20 px-6 py-1.5 text-sm font-bold tracking-[0.25em] text-fuchsia-200 uppercase">
+              <div className="mb-6 rounded-full border border-white/40 bg-black/50 px-6 py-1.5 text-sm font-bold tracking-[0.25em] text-white uppercase">
                 QUALIFIED FOR THE FINAL
               </div>
             )}
@@ -369,24 +383,25 @@ export function QualifiersBroadcastPage() {
 
             <div
               style={{
-                borderRadius: `${Math.round((barHeight * 1.4) / 4)}px`,
+                borderRadius: `${Math.round((barHeight * 1.3) / 4)}px`,
                 padding: `${Math.round(barHeight * 0.28)}px ${Math.round(barHeight * 0.65)}px`,
               }}
-              className="border border-white/25 bg-black/55 backdrop-blur-md shadow-[0_0_60px_rgba(217,70,239,0.45)]"
+              className="bg-white shadow-2xl"
             >
               <h2
                 style={{
-                  fontSize: `${Math.round(barHeight * 0.85)}px`,
+                  fontSize: `${Math.round(barHeight * 0.8)}px`,
                   lineHeight: 1.05,
+                  color: "#2B2B2B",
                 }}
-                className="font-bold tracking-tight text-white"
+                className="font-bold tracking-tight"
               >
                 {formatCountryName(overlayCountry.name, state.text_case)}
               </h2>
             </div>
 
             {(overlayCountry.artist || overlayCountry.song_title) && (
-              <p className="mt-4 text-lg font-medium text-white/80 drop-shadow">
+              <p className="mt-4 text-lg font-medium text-white/90 drop-shadow">
                 {overlayCountry.artist}
                 {overlayCountry.artist && overlayCountry.song_title ? " — " : ""}
                 {overlayCountry.song_title}
