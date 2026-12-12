@@ -66,6 +66,9 @@ export type BroadcastState = {
   text_case: "upper" | "capitalize";
   bar_height: number;
   show_video: boolean;
+  bg_color?: string | null;
+  bg_image_url?: string | null;
+  qualifiers_quota?: number;
   trigger_nonce: number;
   updated_at?: string;
 };
