@@ -28,6 +28,7 @@ export type Country = {
   duration: string | null;
   position: number;
   manual_televote: number | null;
+  in_final?: boolean;
 };
 
 export type AppSettings = {
@@ -35,6 +36,9 @@ export type AppSettings = {
   voting_open: boolean;
   jury_voting_open: boolean;
   show_results: boolean;
+  show_semi_results?: boolean;
+  show_final_results?: boolean;
+  stage?: "semi" | "final";
   winners_visible: boolean;
   winners_title: string;
   winners_subtitle: string | null;
