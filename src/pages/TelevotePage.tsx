@@ -21,14 +21,27 @@ export function TelevotePage() {
     if (!user) return;
     let active = true;
     (async () => {
-      const [cRes, sRes, vRes] = await Promise.all([
+      const [cRes, sRes] = await Promise.all([
         supabase.from("countries").select("*").order("position"),
         supabase.from("settings").select("*").eq("id", true).maybeSingle(),
-        supabase.from("tv_votes").select("country_id, amount").eq("user_id", user.id),
       ]);
       if (!active) return;
-      setCountries((cRes.data as Country[]) ?? []);
-      setSettings((sRes.data as AppSettings | null) ?? null);
+      const loadedSettings = (sRes.data as AppSettings | null) ?? null;
+      const currentStage = loadedSettings?.stage ?? "semi";
+      const vRes = await supabase
+        .from("tv_votes")
+        .select("country_id, amount")
+        .eq("user_id", user.id)
+        .eq("stage", currentStage);
+      if (!active) return;
+
+      const allCountries = (cRes.data as Country[]) ?? [];
+      setCountries(
+        currentStage === "final"
+          ? allCountries.filter((c) => c.in_final !== false)
+          : allCountries
+      );
+      setSettings(loadedSettings);
       const saved = (vRes.data ?? []) as { country_id: string; amount: number }[];
       setHasVoted(saved.length > 0);
       setBallot(Object.fromEntries(saved.map((v) => [v.country_id, v.amount])));
@@ -42,6 +55,7 @@ export function TelevotePage() {
   const used = useMemo(() => Object.values(ballot).reduce((s, n) => s + n, 0), [ballot]);
   const selected = useMemo(() => Object.values(ballot).filter((n) => n > 0).length, [ballot]);
   const votingOpen = settings?.voting_open !== false;
+  const stageLabel = settings?.stage === "final" ? "Финал" : "Полуфинал";
   const canSubmit = used === TOTAL_VOTES && selected === MAX_COUNTRIES && votingOpen;
 
   function change(id: string, delta: number) {
@@ -86,7 +100,12 @@ export function TelevotePage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10">
-      <h1 className="text-3xl">Телеголосование</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-3xl">Телеголосование</h1>
+        <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
+          {stageLabel}
+        </span>
+      </div>
       <p className="mt-2 max-w-xl text-sm text-muted-foreground">
         У вас 5 баллов. Распределите их ровно между 3 разными странами — итоговый банк телеголосования делится по странам (50 баллов от каждой страны).
       </p>
