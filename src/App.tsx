@@ -11,11 +11,12 @@ import { ProfilePage } from "@/pages/ProfilePage";
 import { AdminPage } from "@/pages/AdminPage";
 import { QualifiersBroadcastPage } from "@/pages/QualifiersBroadcastPage";
 import { QualifiersRemotePage } from "@/pages/QualifiersRemotePage";
+import { ScoreboardBroadcastPage } from "@/pages/ScoreboardBroadcastPage";
+import { ScoreboardRemotePage } from "@/pages/ScoreboardRemotePage";
 
 function AppRoutes() {
   const { user, loading } = useAuth();
   const location = useLocation();
-  const isBroadcastScreen = location.pathname === "/qualifiers";
 
   if (loading) {
     return (
@@ -25,9 +26,12 @@ function AppRoutes() {
     );
   }
 
-  // Чистый эфирный экран без шапки и таймеров
-  if (isBroadcastScreen) {
+  // Чистые эфирные экраны без шапки и таймеров
+  if (location.pathname === "/qualifiers") {
     return <QualifiersBroadcastPage />;
+  }
+  if (location.pathname === "/scoreboard") {
+    return <ScoreboardBroadcastPage />;
   }
 
   return (
@@ -45,6 +49,7 @@ function AppRoutes() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/remote" element={<QualifiersRemotePage />} />
+          <Route path="/scoreboard-remote" element={<ScoreboardRemotePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}
