@@ -17,6 +17,7 @@ type JuryVoter = {
 export function JuryPage() {
   const { user, username, isJury, juryCountryId } = useAuth();
   const [countries, setCountries] = useState<Country[]>([]);
+  const [allCountries, setAllCountries] = useState<Country[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [picks, setPicks] = useState<Record<number, string>>({});
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -31,14 +32,23 @@ export function JuryPage() {
       setLoading(false);
       return;
     }
-    const [cRes, sRes, jRes, vRes] = await Promise.all([
+    const [cRes, sRes, vRes] = await Promise.all([
       supabase.from("countries").select("*").order("position"),
       supabase.from("settings").select("*").eq("id", true).maybeSingle(),
-      supabase.from("jury_votes").select("country_id, points").eq("user_id", user.id),
       supabase.rpc("get_jury_voters"),
     ]);
-    setCountries((cRes.data as Country[]) ?? []);
-    setSettings((sRes.data as AppSettings | null) ?? null);
+    const loadedSettings = (sRes.data as AppSettings | null) ?? null;
+    const currentStage = loadedSettings?.stage ?? "semi";
+    const jRes = await supabase
+      .from("jury_votes")
+      .select("country_id, points")
+      .eq("user_id", user.id)
+      .eq("stage", currentStage);
+
+    const list = (cRes.data as Country[]) ?? [];
+    setAllCountries(list);
+    setCountries(currentStage === "final" ? list.filter((c) => c.in_final !== false) : list);
+    setSettings(loadedSettings);
     const saved = (jRes.data ?? []) as { country_id: string; points: number }[];
     setHasSubmitted(saved.length > 0);
     const map: Record<number, string> = {};
@@ -83,8 +93,9 @@ export function JuryPage() {
   }
 
   const juryOpen = settings?.jury_voting_open !== false;
+  const stageLabel = settings?.stage === "final" ? "Финал" : "Полуфинал";
   const ownCountryId = juryCountryId;
-  const ownCountry = countries.find((c) => c.id === ownCountryId) ?? null;
+  const ownCountry = allCountries.find((c) => c.id === ownCountryId) ?? null;
   const selectedIds = new Set(Object.values(picks).filter(Boolean));
   const allFilled =
     JURY_SCALE.every((pts) => Boolean(picks[pts])) && selectedIds.size === JURY_SCALE.length;
@@ -111,9 +122,12 @@ export function JuryPage() {
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-10">
-      <div className="flex items-center gap-2 text-primary">
+      <div className="flex flex-wrap items-center gap-2 text-primary">
         <Award className="size-6" />
         <h1 className="text-3xl text-foreground">Голосование жюри</h1>
+        <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
+          {stageLabel}
+        </span>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
         Член жюри: <strong className="text-foreground">@{username}</strong>
