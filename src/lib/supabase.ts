@@ -42,6 +42,13 @@ export type AppSettings = {
   winners_visible: boolean;
   winners_title: string;
   winners_subtitle: string | null;
+  voting_ends_at?: string | null;
+  voting_timer_label?: string | null;
+  event_starts_at?: string | null;
+  event_timer_label?: string | null;
+  reminder_at?: string | null;
+  reminder_sent_at?: string | null;
+  notify_votes?: boolean;
 };
 
 export type UserProfile = {
