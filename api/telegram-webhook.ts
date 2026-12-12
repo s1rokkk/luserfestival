@@ -44,10 +44,18 @@ function buildSignedLoginUrl(origin: string, user: TgUser, botToken: string): st
   return `${origin}/?auth_token=${encodeURIComponent(`${payloadB64}.${sig}`)}`;
 }
 
-async function createLoginCode(user: TgUser): Promise<string | null> {
+async function createLoginCode(
+  user: TgUser,
+): Promise<{ code: string | null; error?: string }> {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceRoleKey) return null;
+
+  if (!supabaseUrl) {
+    return { code: null, error: "Не задан SUPABASE_URL / VITE_SUPABASE_URL в Vercel" };
+  }
+  if (!serviceRoleKey) {
+    return { code: null, error: "Не задан SUPABASE_SERVICE_ROLE_KEY в Vercel" };
+  }
 
   const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -56,11 +64,12 @@ async function createLoginCode(user: TgUser): Promise<string | null> {
   const cleanUsername = (user.username ?? "").trim().replace(/^@+/, "").toLowerCase();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
-  // Удаляем старые неиспользованные коды этого пользователя
   await supabaseAdmin
     .from("login_codes")
     .delete()
     .eq("telegram_id", Number(user.id));
+
+  let lastError = "Неизвестная ошибка записи в login_codes";
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = String(randomInt(100000, 1000000));
@@ -72,9 +81,11 @@ async function createLoginCode(user: TgUser): Promise<string | null> {
       expires_at: expiresAt,
       used: false,
     });
-    if (!error) return code;
+    if (!error) return { code };
+    lastError = error.message;
   }
-  return null;
+
+  return { code: null, error: lastError };
 }
 
 async function sendTelegramMessage(
@@ -147,12 +158,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const rawUsername = (user.username ?? "").trim().replace(/^@+/, "");
     const displayTag = rawUsername ? `@${rawUsername}` : user.first_name || `ID ${user.id}`;
     const loginUrl = buildSignedLoginUrl(origin, user, botToken);
-    const code = await createLoginCode(user);
+    const { code, error: codeErr } = await createLoginCode(user);
 
-    const lines = [
-      `Привет, <b>${displayTag}</b>! 👋`,
-      ``,
-    ];
+    const lines = [`Привет, <b>${displayTag}</b>! 👋`, ``];
 
     if (code) {
       lines.push(
@@ -166,7 +174,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       );
     } else {
       lines.push(
-        `Нажми на кнопку ниже, чтобы моментально войти на сайт голосования <b>Luserfestival</b>:`,
+        `⚠️ Не удалось создать 6-значный код:`,
+        `<code>${codeErr || "Ошибка базы данных"}</code>`,
+        ``,
+        `Пока можно войти по кнопке ниже:`,
       );
     }
 
