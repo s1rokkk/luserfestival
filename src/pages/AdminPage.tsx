@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
@@ -10,6 +11,8 @@ import {
   Save,
   Send,
   Trash2,
+  Tv,
+  Upload,
   UserPlus,
 } from "lucide-react";
 import {
@@ -43,10 +46,12 @@ type JuryVoteRow = {
 const emptyCountryForm = {
   name: "",
   flag: "",
+  flag_image_url: "",
   artist: "",
   song_title: "",
   duration: "",
   photo_url: "",
+  video_url: "",
 };
 
 function normalizeHandle(raw: string): string {
@@ -130,6 +135,7 @@ export function AdminPage() {
   const [eventTimerLabel, setEventTimerLabel] = useState("До начала Полуфинала");
   const [reminderAtInput, setReminderAtInput] = useState("");
   const [remindingNow, setRemindingNow] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -392,6 +398,30 @@ export function AdminPage() {
     await loadAll();
   }
 
+  async function handleVideoFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingVideo(true);
+    setError(null);
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "mp4";
+      const filePath = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("country-videos")
+        .upload(filePath, file, { upsert: true, contentType: file.type || "video/mp4" });
+      if (upErr) throw new Error(upErr.message);
+
+      const { data: pub } = supabase.storage.from("country-videos").getPublicUrl(filePath);
+      setForm((prev) => ({ ...prev, video_url: pub.publicUrl }));
+      setStatusMsg("Видео загружено! Нажмите «Сохранить изменения» / «Добавить страну».");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ошибка загрузки видео");
+    } finally {
+      setUploadingVideo(false);
+      e.target.value = "";
+    }
+  }
+
   async function saveCountry(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name.trim()) return;
@@ -399,10 +429,12 @@ export function AdminPage() {
     const payload = {
       name: form.name.trim(),
       flag: form.flag.trim() || null,
+      flag_image_url: form.flag_image_url.trim() || null,
       artist: form.artist.trim() || null,
       song_title: form.song_title.trim() || null,
       duration: form.duration.trim() || null,
       photo_url: form.photo_url.trim() || null,
+      video_url: form.video_url.trim() || null,
       position: editingId
         ? (countries.find((c) => c.id === editingId)?.position ?? countries.length + 1)
         : countries.length + 1,
@@ -481,7 +513,25 @@ export function AdminPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-12 pb-20">
-      <h1 className="text-2xl">Админ-панель (@s1rok_k)</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl">Админ-панель (@s1rok_k)</h1>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/remote"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground hover:bg-primary/90"
+          >
+            <Tv className="size-3.5" />
+            Пульт эфира (с телефона)
+          </Link>
+          <Link
+            to="/qualifiers"
+            target="_blank"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3.5 text-xs font-medium hover:bg-secondary"
+          >
+            Экран финалистов (ПК)
+          </Link>
+        </div>
+      </div>
       {error && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
       {statusMsg && (
         <p className="rounded-xl bg-primary/10 p-3 text-sm font-medium text-primary">{statusMsg}</p>
@@ -949,6 +999,31 @@ export function AdminPage() {
             onChange={(e) => setForm({ ...form, photo_url: e.target.value })}
             className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
           />
+          <input
+            placeholder="Путь к флагу 3:2 (напр. /flags/sweden.png)"
+            value={form.flag_image_url}
+            onChange={(e) => setForm({ ...form, flag_image_url: e.target.value })}
+            className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+          />
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <input
+              placeholder="URL видео-отрывка (или загрузите файл справа)"
+              value={form.video_url}
+              onChange={(e) => setForm({ ...form, video_url: e.target.value })}
+              className="h-9 flex-1 rounded-lg border border-input bg-background px-3 text-sm"
+            />
+            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 text-xs font-medium hover:bg-secondary/80">
+              <Upload className="size-3.5" />
+              <span>{uploadingVideo ? "Загрузка…" : "Видео"}</span>
+              <input
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime"
+                disabled={uploadingVideo}
+                onChange={(e) => void handleVideoFileUpload(e)}
+                className="hidden"
+              />
+            </label>
+          </div>
           <div className="flex gap-2 sm:col-span-2">
             <button
               type="submit"
@@ -1024,10 +1099,12 @@ export function AdminPage() {
                   setForm({
                     name: c.name,
                     flag: c.flag ?? "",
+                    flag_image_url: c.flag_image_url ?? "",
                     artist: c.artist ?? "",
                     song_title: c.song_title ?? "",
                     duration: c.duration ?? "",
                     photo_url: c.photo_url ?? "",
+                    video_url: c.video_url ?? "",
                   });
                 }}
                 className="px-2 text-xs text-muted-foreground hover:text-foreground"
