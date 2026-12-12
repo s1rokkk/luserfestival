@@ -65,14 +65,12 @@ function CountryPill({
   country,
   barHeight,
   textCase,
-  highlight = false,
   dimmed = false,
   slidingOut = false,
 }: {
   country: Country;
   barHeight: number;
   textCase: "upper" | "capitalize";
-  highlight?: boolean;
   dimmed?: boolean;
   slidingOut?: boolean;
 }) {
@@ -88,13 +86,9 @@ function CountryPill({
         paddingRight: `${Math.round(barHeight * 0.34)}px`,
         gap: `${Math.round(barHeight * 0.24)}px`,
       }}
-      className={`flex w-full max-w-[340px] shrink-0 items-center overflow-hidden bg-white shadow-lg transition-all duration-700 ease-out ${
-        highlight
-          ? "ring-4 ring-fuchsia-400/90 shadow-[0_0_32px_rgba(217,70,239,0.55)] scale-[1.03]"
-          : "ring-1 ring-black/10"
-      } ${dimmed ? "opacity-40" : "opacity-100"} ${
-        slidingOut ? "translate-x-16 opacity-0 scale-105" : "translate-x-0"
-      }`}
+      className={`flex w-full max-w-[260px] shrink-0 items-center overflow-hidden bg-white shadow-lg ring-1 ring-black/10 transition-all duration-700 ease-out ${
+        dimmed ? "opacity-40" : "opacity-100"
+      } ${slidingOut ? "translate-x-16 opacity-0 scale-105" : "translate-x-0"}`}
     >
       <CountryFlag country={country} heightPx={barHeight} flushLeft />
       <span
@@ -349,7 +343,6 @@ export function QualifiersBroadcastPage() {
                   country={c}
                   barHeight={barHeight}
                   textCase={state.text_case}
-                  highlight={c.id === state.active_country_id}
                 />
               </div>
             ))}
@@ -357,10 +350,10 @@ export function QualifiersBroadcastPage() {
         </div>
       </div>
 
-      {/* Полноэкранный оверлей анимации и видео */}
+      {/* Полноэкранный оверлей анимации и видео (плашка снизу, чтобы было видно видео) */}
       {overlayCountry && overlayPhase !== "idle" && (
         <div
-          className={`fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-xl transition-opacity duration-500 ${
+          className={`fixed inset-0 z-50 flex items-end justify-center bg-black/80 pb-10 transition-opacity duration-500 ${
             overlayPhase === "show" ? "opacity-100" : "opacity-0"
           }`}
         >
@@ -370,42 +363,44 @@ export function QualifiersBroadcastPage() {
               src={overlayCountry.video_url}
               autoPlay
               playsInline
-              className="absolute inset-0 size-full object-cover opacity-75"
+              className="absolute inset-0 size-full object-cover"
             />
           )}
 
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/50" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
 
           <div
             className={`relative z-10 flex flex-col items-center px-6 text-center transition-all duration-700 ease-out ${
               overlayPhase === "show"
                 ? "translate-y-0 scale-100 opacity-100"
                 : state.animation_mode === "envelope"
-                  ? "scale-75 rotate-2 opacity-0"
-                  : "translate-y-10 scale-95 opacity-0"
+                  ? "translate-y-8 scale-90 opacity-0"
+                  : "translate-y-12 scale-95 opacity-0"
             }`}
           >
-            {state.animation_mode === "envelope" && (
-              <div className="mb-6 rounded-full border border-white/40 bg-black/50 px-6 py-1.5 text-sm font-bold tracking-[0.25em] text-white uppercase">
-                QUALIFIED FOR THE FINAL
-              </div>
-            )}
-
-            <div className="mb-6 shadow-2xl">
-              <CountryFlag country={overlayCountry} heightPx={Math.max(120, barHeight * 2.2)} />
+            <div className="mb-3 rounded-full border border-white/35 bg-black/55 px-5 py-1 text-xs font-bold tracking-[0.26em] text-white uppercase backdrop-blur-md">
+              QUALIFIED FOR THE GRAND FINAL
             </div>
 
             <div
               style={{
-                borderRadius: `${Math.round((Math.max(64, barHeight * 1.4)) / 4)}px`,
-                padding: `${Math.round(Math.max(18, barHeight * 0.35))}px ${Math.round(Math.max(40, barHeight * 0.8))}px`,
+                height: `${Math.max(64, Math.round(barHeight * 1.35))}px`,
+                borderRadius: `${Math.max(64, Math.round(barHeight * 1.35)) / 4}px`,
+                paddingLeft: 0,
+                paddingRight: `${Math.round(Math.max(64, barHeight * 1.35) * 0.4)}px`,
+                gap: `${Math.round(Math.max(64, barHeight * 1.35) * 0.26)}px`,
               }}
-              className="bg-white shadow-2xl"
+              className="flex items-center overflow-hidden bg-white shadow-2xl"
             >
+              <CountryFlag
+                country={overlayCountry}
+                heightPx={Math.max(64, Math.round(barHeight * 1.35))}
+                flushLeft
+              />
               <h2
                 style={{
-                  fontSize: `${Math.round(Math.max(40, barHeight * 0.9))}px`,
-                  lineHeight: 1.05,
+                  fontSize: `${Math.round((Math.max(64, Math.round(barHeight * 1.35)) * 3) / 5)}px`,
+                  lineHeight: 1,
                   color: "#2B2B2B",
                 }}
                 className="font-bold tracking-tight"
@@ -414,13 +409,6 @@ export function QualifiersBroadcastPage() {
               </h2>
             </div>
 
-            {(overlayCountry.artist || overlayCountry.song_title) && (
-              <p className="mt-4 text-lg font-medium text-white/90 drop-shadow">
-                {overlayCountry.artist}
-                {overlayCountry.artist && overlayCountry.song_title ? " — " : ""}
-                {overlayCountry.song_title}
-              </p>
-            )}
           </div>
         </div>
       )}
