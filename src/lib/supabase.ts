@@ -73,6 +73,30 @@ export type BroadcastState = {
   updated_at?: string;
 };
 
+export type ScoreboardStyle =
+  | "esc2016"
+  | "esc2018"
+  | "esc2021"
+  | "esc2023"
+  | "esc2025";
+
+export type ScoreboardState = {
+  id: boolean;
+  stage: "semi" | "final";
+  phase: "idle" | "jury_1_10" | "jury_12" | "televote" | "done";
+  jury_index: number;
+  televote_revealed_count: number;
+  style: ScoreboardStyle;
+  text_case: "upper" | "capitalize";
+  bar_height: number;
+  show_video: boolean;
+  bg_color?: string | null;
+  bg_image_url?: string | null;
+  qualifiers_quota?: number;
+  trigger_nonce: number;
+  updated_at?: string;
+};
+
 export type UserProfile = {
   id: string;
   telegram_id: number | null;
