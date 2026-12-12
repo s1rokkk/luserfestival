@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { SiteHeader } from "@/components/SiteHeader";
+import { CountdownBanner } from "@/components/CountdownBanner";
 import { TelegramWelcomeScreen } from "@/components/TelegramWelcomeScreen";
 import { TelevotePage } from "@/pages/TelevotePage";
 import { JuryPage } from "@/pages/JuryPage";
@@ -23,6 +24,7 @@ function AppRoutes() {
   return (
     <div className="min-h-screen">
       <SiteHeader />
+      {user && <CountdownBanner />}
       {!user ? (
         <TelegramWelcomeScreen />
       ) : (
