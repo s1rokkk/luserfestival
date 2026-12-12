@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, ExternalLink, RefreshCw } from "lucide-react";
+import { AlertCircle, CheckCircle2, ExternalLink, KeyRound, RefreshCw } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { LuserfestivalLogo, TelegramIcon } from "@/components/Icons";
@@ -10,12 +10,12 @@ const BOT_USERNAME = (
 
 export function TelegramWelcomeScreen() {
   const { refreshProfile } = useAuth();
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [webhookStatus, setWebhookStatus] = useState<"idle" | "checking" | "ready" | "fail">("idle");
   const processedTokenRef = useRef<string | null>(null);
 
-  // Автоматически активируем webhook бота, чтобы @luserfestival_bot отвечал ссылкой на этот сайт
   async function activateBotWebhook(silent = true) {
     if (!silent) setWebhookStatus("checking");
     try {
@@ -26,6 +26,39 @@ export function TelegramWelcomeScreen() {
       }
     } catch {
       if (!silent) setWebhookStatus("fail");
+    }
+  }
+
+  async function completeLogin(body: { token?: string; code?: string }) {
+    setBusy(true);
+    setError(null);
+    try {
+      const resp = await fetch("/api/bot-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const payload = (await resp.json()) as {
+        ok?: boolean;
+        token_hash?: string;
+        error?: string;
+      };
+
+      if (!resp.ok || !payload.token_hash) {
+        throw new Error(payload.error || "Не удалось выполнить вход");
+      }
+
+      const { error: otpErr } = await supabase.auth.verifyOtp({
+        token_hash: payload.token_hash,
+        type: "magiclink",
+      });
+      if (otpErr) throw new Error(otpErr.message);
+
+      await refreshProfile();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ошибка входа через Telegram");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -43,42 +76,19 @@ export function TelegramWelcomeScreen() {
     if (processedTokenRef.current === authToken) return;
     processedTokenRef.current = authToken;
 
-    (async () => {
-      setBusy(true);
-      setError(null);
-      try {
-        const resp = await fetch("/api/bot-login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: authToken }),
-        });
-        const payload = (await resp.json()) as {
-          ok?: boolean;
-          token_hash?: string;
-          error?: string;
-        };
-
-        // Очищаем параметр auth_token из адресной строки
-        window.history.replaceState({}, document.title, window.location.pathname);
-
-        if (!resp.ok || !payload.token_hash) {
-          throw new Error(payload.error || "Не удалось выполнить вход по ссылке из бота");
-        }
-
-        const { error: otpErr } = await supabase.auth.verifyOtp({
-          token_hash: payload.token_hash,
-          type: "magiclink",
-        });
-        if (otpErr) throw new Error(otpErr.message);
-
-        await refreshProfile();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Ошибка входа по ссылке из Telegram");
-      } finally {
-        setBusy(false);
-      }
-    })();
+    window.history.replaceState({}, document.title, window.location.pathname);
+    void completeLogin({ token: authToken });
   }, [refreshProfile]);
+
+  async function handleCodeSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const digits = code.replace(/\D/g, "");
+    if (digits.length !== 6) {
+      setError("Введите 6-значный код из Telegram-бота");
+      return;
+    }
+    await completeLogin({ code: digits });
+  }
 
   const botDeepLink = `https://t.me/${BOT_USERNAME}?start=login`;
 
@@ -95,10 +105,9 @@ export function TelegramWelcomeScreen() {
 
         <h1 className="mt-5 text-2xl">Вход через Telegram-бота</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Без ввода номера телефона и ожидания системных кодов: откройте{" "}
-          <span className="font-medium text-foreground">@{BOT_USERNAME}</span>, нажмите{" "}
-          <strong className="text-foreground">Запустить (Start)</strong> и перейдите по присланной
-          ссылке.
+          Нажмите кнопку ниже, чтобы получить 6-значный код в{" "}
+          <span className="font-medium text-foreground">@{BOT_USERNAME}</span>, и введите его на
+          сайте (или войдите по запасной ссылке из бота).
         </p>
 
         {!isSupabaseConfigured ? (
@@ -115,7 +124,7 @@ export function TelegramWelcomeScreen() {
           </div>
         ) : busy ? (
           <div className="mt-6 rounded-2xl bg-[#229ED9]/10 p-4 text-sm font-medium text-[#229ED9]">
-            Проверяем ссылку от бота и выполняем вход…
+            Проверяем код и выполняем вход…
           </div>
         ) : (
           <div className="mt-6 space-y-4">
@@ -126,24 +135,49 @@ export function TelegramWelcomeScreen() {
               className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl bg-[#229ED9] px-5 text-sm font-bold text-white shadow-sm transition-opacity hover:opacity-90"
             >
               <TelegramIcon className="size-5" />
-              <span>Получить ссылку в @{BOT_USERNAME}</span>
+              <span>Получить код в @{BOT_USERNAME}</span>
               <ExternalLink className="size-4 opacity-80" />
             </a>
 
+            <form onSubmit={(e) => void handleCodeSubmit(e)} className="space-y-3 pt-1">
+              <div className="relative">
+                <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={code}
+                  onChange={(e) => {
+                    setError(null);
+                    setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                  }}
+                  placeholder="000000"
+                  className="h-12 w-full rounded-2xl border border-input bg-background pr-4 pl-10 text-center font-mono text-lg font-bold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={code.length !== 6 || busy}
+                className="inline-flex h-11 w-full items-center justify-center rounded-2xl bg-primary px-5 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-45"
+              >
+                Войти по коду
+              </button>
+            </form>
+
             <div className="rounded-2xl border border-border bg-muted/50 p-3.5 text-left text-xs text-muted-foreground space-y-1">
               <p>
-                <strong className="text-foreground">1.</strong> Нажмите синюю кнопку выше —
-                откроется чат с <strong>@{BOT_USERNAME}</strong>.
+                <strong className="text-foreground">1.</strong> Нажмите «Получить код» — откроется{" "}
+                <strong>@{BOT_USERNAME}</strong>.
               </p>
               <p>
                 <strong className="text-foreground">2.</strong> Нажмите{" "}
-                <strong className="text-foreground">Запустить / Start</strong> (или отправьте{" "}
-                <code>/start</code>).
+                <strong className="text-foreground">Запустить / Start</strong>. Бот пришлёт
+                6-значный код и кнопку для входа по ссылке.
               </p>
               <p>
-                <strong className="text-foreground">3.</strong> Бот сразу пришлёт кнопку{" "}
-                <strong className="text-foreground">«Войти на Luserfestival»</strong> — нажмите её,
-                и ваш <code>@username</code> автоматически подтянется на сайт.
+                <strong className="text-foreground">3.</strong> Скопируйте код (нажатием на цифры) и
+                вставьте его в поле выше — либо просто перейдите по ссылке из бота.
               </p>
             </div>
 
@@ -159,7 +193,7 @@ export function TelegramWelcomeScreen() {
               {webhookStatus === "ready" && (
                 <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-primary">
                   <CheckCircle2 className="size-3.5" />
-                  Бот подключён к этому сайту и готов выдавать ссылки
+                  Бот подключён к этому сайту и готов выдавать коды
                 </p>
               )}
               {webhookStatus === "fail" && (
