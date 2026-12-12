@@ -39,7 +39,7 @@ export function TelevotePage() {
       setCountries(
         currentStage === "final"
           ? allCountries.filter((c) => c.in_final !== false)
-          : allCountries
+          : allCountries,
       );
       setSettings(loadedSettings);
       const saved = (vRes.data ?? []) as { country_id: string; amount: number }[];
@@ -92,6 +92,20 @@ export function TelevotePage() {
     }
     setHasVoted(true);
     setMessage("Ваши голоса телеголосования сохранены!");
+
+    // Уведомляем админа в Telegram (в фоне)
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (token) {
+      void fetch("/api/notify-vote", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ type: "tv" }),
+      }).catch(() => {});
+    }
   }
 
   if (loading) {

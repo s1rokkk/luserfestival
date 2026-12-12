@@ -3,9 +3,12 @@ import {
   ArrowDown,
   ArrowUp,
   Award,
+  Bell,
+  Clock,
   FileSpreadsheet,
   RotateCcw,
   Save,
+  Send,
   Trash2,
   UserPlus,
 } from "lucide-react";
@@ -48,6 +51,22 @@ const emptyCountryForm = {
 
 function normalizeHandle(raw: string): string {
   return raw.trim().replace(/^@+/, "").toLowerCase();
+}
+
+function isoToLocalInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function localInputToIso(val: string): string | null {
+  const trimmed = val.trim();
+  if (!trimmed) return null;
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
 }
 
 function ToggleSwitch({
@@ -103,6 +122,15 @@ export function AdminPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [winnersTitle, setWinnersTitle] = useState("");
   const [winnersSubtitle, setWinnersSubtitle] = useState("");
+
+  // Таймеры и напоминание
+  const [votingEndsInput, setVotingEndsInput] = useState("");
+  const [votingTimerLabel, setVotingTimerLabel] = useState("До закрытия голосования");
+  const [eventStartsInput, setEventStartsInput] = useState("");
+  const [eventTimerLabel, setEventTimerLabel] = useState("До начала Полуфинала");
+  const [reminderAtInput, setReminderAtInput] = useState("");
+  const [remindingNow, setRemindingNow] = useState(false);
+
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -124,6 +152,12 @@ export function AdminPage() {
     setSettings(st);
     setWinnersTitle(st?.winners_title ?? "Победитель Luserfestival");
     setWinnersSubtitle(st?.winners_subtitle ?? "");
+    setVotingEndsInput(isoToLocalInput(st?.voting_ends_at));
+    setVotingTimerLabel(st?.voting_timer_label ?? "До закрытия голосования");
+    setEventStartsInput(isoToLocalInput(st?.event_starts_at));
+    setEventTimerLabel(st?.event_timer_label ?? "До начала Полуфинала");
+    setReminderAtInput(isoToLocalInput(st?.reminder_at));
+
     setProfiles((pRes.data as UserProfile[]) ?? []);
     setWhitelist((jwRes.data as JuryWhitelistEntry[]) ?? []);
     setTvVotes((tvRes.data as TvVoteRow[]) ?? []);
@@ -208,15 +242,81 @@ export function AdminPage() {
     );
   }
 
-  async function patchSettings(patch: Partial<AppSettings>) {
+  async function patchSettings(patch: Partial<AppSettings>, okMessage?: string) {
     setError(null);
     setStatusMsg(null);
     const { error: err } = await supabase
       .from("settings")
       .update({ ...patch, updated_at: new Date().toISOString() })
       .eq("id", true);
-    if (err) setError(err.message);
-    else await loadAll();
+    if (err) {
+      setError(err.message);
+    } else {
+      if (okMessage) setStatusMsg(okMessage);
+      await loadAll();
+    }
+  }
+
+  async function saveTimersAndReminder() {
+    const nextReminderIso = localInputToIso(reminderAtInput);
+    const prevReminderIso = settings?.reminder_at ?? null;
+    const reminderChanged = nextReminderIso !== prevReminderIso;
+
+    await patchSettings(
+      {
+        voting_ends_at: localInputToIso(votingEndsInput),
+        voting_timer_label: votingTimerLabel.trim() || "До закрытия голосования",
+        event_starts_at: localInputToIso(eventStartsInput),
+        event_timer_label: eventTimerLabel.trim() || "До начала Полуфинала",
+        reminder_at: nextReminderIso,
+        ...(reminderChanged ? { reminder_sent_at: null } : {}),
+      },
+      "Таймеры и расписание напоминания сохранены!",
+    );
+  }
+
+  async function triggerRemindJuryNow() {
+    setRemindingNow(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Сессия не найдена, перезайдите на сайт");
+
+      const resp = await fetch("/api/remind-jury", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const json = (await resp.json()) as {
+        ok?: boolean;
+        sent?: string[];
+        noTelegram?: string[];
+        alreadyVotedCount?: number;
+        error?: string;
+      };
+      if (!resp.ok || !json.ok) {
+        throw new Error(json.error || "Не удалось отправить напоминания");
+      }
+
+      const sentList = json.sent ?? [];
+      const noTgList = json.noTelegram ?? [];
+      const parts = [
+        `Отправлено напоминаний: ${sentList.length}${sentList.length ? ` (${sentList.join(", ")})` : ""}`,
+      ];
+      if (noTgList.length > 0) {
+        parts.push(`Не запускали бота: ${noTgList.join(", ")}`);
+      }
+      setStatusMsg(parts.join(" · "));
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ошибка отправки напоминаний");
+    } finally {
+      setRemindingNow(false);
+    }
   }
 
   async function addJurorsToWhitelist(e: React.FormEvent) {
@@ -488,6 +588,131 @@ export function AdminPage() {
             className="inline-flex h-9 items-center rounded-lg border border-destructive/40 px-3 text-xs font-medium text-destructive hover:bg-destructive/10"
           >
             Сбросить голоса ({currentStage === "final" ? "Финал" : "Полуфинал"})
+          </button>
+        </div>
+      </section>
+
+      {/* 1.5 Таймеры и уведомления Telegram */}
+      <section className="glass space-y-4 rounded-2xl p-5">
+        <div className="flex items-center gap-2">
+          <Clock className="size-5 text-primary" />
+          <h2 className="text-base">Таймеры и уведомления Telegram</h2>
+        </div>
+
+        <ToggleSwitch
+          checked={settings?.notify_votes !== false}
+          onChange={(v) => void patchSettings({ notify_votes: v })}
+          label="Уведомления о голосах (ТВ и жюри)"
+          hint="Бот будет присылать вам в личку сообщение каждый раз, когда кто-то проголосует."
+        />
+
+        <div className="space-y-3 border-t border-border pt-3">
+          <p className="text-xs font-bold text-foreground">Таймер голосования (показывается сверху)</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              value={votingTimerLabel}
+              onChange={(e) => setVotingTimerLabel(e.target.value)}
+              placeholder="Подпись (например: До закрытия голосования)"
+              className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+            />
+            <div className="flex gap-2">
+              <input
+                type="datetime-local"
+                value={votingEndsInput}
+                onChange={(e) => setVotingEndsInput(e.target.value)}
+                className="h-9 flex-1 rounded-lg border border-input bg-background px-3 text-sm"
+              />
+              {votingEndsInput && (
+                <button
+                  type="button"
+                  onClick={() => setVotingEndsInput("")}
+                  className="rounded-lg border border-border px-2.5 text-xs text-muted-foreground hover:bg-secondary"
+                >
+                  Скрыть
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-3 border-t border-border pt-3">
+          <p className="text-xs font-bold text-foreground">Таймер до Полуфинала / Финала (сверху)</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              value={eventTimerLabel}
+              onChange={(e) => setEventTimerLabel(e.target.value)}
+              placeholder="Подпись (например: До начала Финала)"
+              className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+            />
+            <div className="flex gap-2">
+              <input
+                type="datetime-local"
+                value={eventStartsInput}
+                onChange={(e) => setEventStartsInput(e.target.value)}
+                className="h-9 flex-1 rounded-lg border border-input bg-background px-3 text-sm"
+              />
+              {eventStartsInput && (
+                <button
+                  type="button"
+                  onClick={() => setEventStartsInput("")}
+                  className="rounded-lg border border-border px-2.5 text-xs text-muted-foreground hover:bg-secondary"
+                >
+                  Скрыть
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2 border-t border-border pt-3">
+          <div className="flex items-center gap-1.5">
+            <Bell className="size-4 text-primary" />
+            <p className="text-xs font-bold text-foreground">
+              Напоминание непроголосовавшим жюри по времени
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="datetime-local"
+              value={reminderAtInput}
+              onChange={(e) => setReminderAtInput(e.target.value)}
+              className="h-9 flex-1 min-w-[200px] rounded-lg border border-input bg-background px-3 text-sm"
+            />
+            {reminderAtInput && (
+              <button
+                type="button"
+                onClick={() => setReminderAtInput("")}
+                className="rounded-lg border border-border px-2.5 text-xs text-muted-foreground hover:bg-secondary"
+              >
+                Очистить
+              </button>
+            )}
+          </div>
+          {settings?.reminder_sent_at && (
+            <p className="text-[11px] text-muted-foreground">
+              Последняя рассылка выполнена:{" "}
+              {new Date(settings.reminder_sent_at).toLocaleString("ru-RU")}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => void saveTimersAndReminder()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90"
+          >
+            <Save className="size-3.5" />
+            Сохранить таймеры и время напоминания
+          </button>
+          <button
+            type="button"
+            disabled={remindingNow}
+            onClick={() => void triggerRemindJuryNow()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3.5 text-xs font-medium hover:bg-secondary disabled:opacity-50"
+          >
+            <Send className="size-3.5" />
+            {remindingNow ? "Отправка…" : "Напомнить жюри прямо сейчас"}
           </button>
         </div>
       </section>

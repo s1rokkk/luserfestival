@@ -117,6 +117,21 @@ export function JuryPage() {
       return;
     }
     setMessage("Баллы жюри успешно сохранены!");
+
+    // Уведомляем админа в Telegram (в фоне)
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (token) {
+      void fetch("/api/notify-vote", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ type: "jury" }),
+      }).catch(() => {});
+    }
+
     await loadAll();
   }
 
