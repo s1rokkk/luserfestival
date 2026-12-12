@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { createHmac } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
 
 type TgUser = {
   id: number;
@@ -36,11 +37,44 @@ function buildSignedLoginUrl(origin: string, user: TgUser, botToken: string): st
     id: Number(user.id),
     username: cleanUsername || `tg_${user.id}`,
     first_name: (user.first_name ?? "").slice(0, 64),
-    exp: Math.floor(Date.now() / 1000) + 15 * 60, // ссылка действует 15 минут
+    exp: Math.floor(Date.now() / 1000) + 15 * 60,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payloadObj), "utf8").toString("base64url");
   const sig = createHmac("sha256", botToken).update(payloadB64).digest("base64url");
   return `${origin}/?auth_token=${encodeURIComponent(`${payloadB64}.${sig}`)}`;
+}
+
+async function createLoginCode(user: TgUser): Promise<string | null> {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) return null;
+
+  const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const cleanUsername = (user.username ?? "").trim().replace(/^@+/, "").toLowerCase();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+  // Удаляем старые неиспользованные коды этого пользователя
+  await supabaseAdmin
+    .from("login_codes")
+    .delete()
+    .eq("telegram_id", Number(user.id));
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = String(randomInt(100000, 1000000));
+    const { error } = await supabaseAdmin.from("login_codes").insert({
+      code,
+      telegram_id: Number(user.id),
+      username: cleanUsername || `tg_${user.id}`,
+      first_name: (user.first_name ?? "").slice(0, 64),
+      expires_at: expiresAt,
+      used: false,
+    });
+    if (!error) return code;
+  }
+  return null;
 }
 
 async function sendTelegramMessage(
@@ -61,7 +95,7 @@ async function sendTelegramMessage(
         inline_keyboard: [
           [
             {
-              text: "🎤 Войти на Luserfestival",
+              text: "🎤 Войти по ссылке (альтернатива)",
               url: loginUrl,
             },
           ],
@@ -79,7 +113,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const origin = getSiteOrigin(req);
 
-  // Удобная одноразовая настройка webhook прямо из браузера или из кнопки на сайте
   if (req.method === "GET") {
     const webhookUrl = `${origin}/api/telegram-webhook`;
     const tgResp = await fetch(`https://api.telegram.org/bot${botToken}/setWebhook`, {
@@ -114,18 +147,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const rawUsername = (user.username ?? "").trim().replace(/^@+/, "");
     const displayTag = rawUsername ? `@${rawUsername}` : user.first_name || `ID ${user.id}`;
     const loginUrl = buildSignedLoginUrl(origin, user, botToken);
+    const code = await createLoginCode(user);
 
-    const text = [
+    const lines = [
       `Привет, <b>${displayTag}</b>! 👋`,
       ``,
-      `Нажми на кнопку ниже, чтобы моментально войти на сайт голосования <b>Luserfestival</b> без ввода номера телефона:`,
-      ``,
-      `🔗 Или открой ссылку: ${loginUrl}`,
-      ``,
-      `<i>Ссылка действует 15 минут и привязана только к твоему аккаунту Telegram.</i>`,
-    ].join("\n");
+    ];
 
-    await sendTelegramMessage(botToken, chatId, text, loginUrl);
+    if (code) {
+      lines.push(
+        `🔑 Твой 6-значный код для входа на <b>Luserfestival</b>:`,
+        ``,
+        `<code>${code}</code> <i>(нажми на цифры, чтобы скопировать)</i>`,
+        ``,
+        `Введи этот код на сайте — он действует 10 минут.`,
+        ``,
+        `Или нажми кнопку ниже для быстрого входа по ссылке:`,
+      );
+    } else {
+      lines.push(
+        `Нажми на кнопку ниже, чтобы моментально войти на сайт голосования <b>Luserfestival</b>:`,
+      );
+    }
+
+    await sendTelegramMessage(botToken, chatId, lines.join("\n"), loginUrl);
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error("Webhook error:", err);
