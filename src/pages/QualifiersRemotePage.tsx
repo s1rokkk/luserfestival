@@ -279,15 +279,15 @@ export function QualifiersRemotePage() {
             </p>
             <input
               type="range"
-              min={48}
+              min={24}
               max={120}
-              step={4}
+              step={2}
               value={state.bar_height}
               onChange={(e) => void pushState({ bar_height: Number(e.target.value) })}
               className="w-full accent-primary"
             />
             <p className="text-[10px] text-muted-foreground">
-              Радиус {state.bar_height / 4}px · Шрифт {state.bar_height / 2}px
+              Радиус {(state.bar_height / 4).toFixed(1)}px · Шрифт {Math.round((state.bar_height * 3) / 5)}px
             </p>
           </div>
 

@@ -7,7 +7,7 @@ const DEFAULT_STATE: BroadcastState = {
   active_country_id: null,
   animation_mode: "spotlight",
   text_case: "upper",
-  bar_height: 68,
+  bar_height: 44,
   show_video: true,
   bg_color: "#070514",
   bg_image_url: null,
@@ -77,7 +77,7 @@ function CountryPill({
   slidingOut?: boolean;
 }) {
   const radius = barHeight / 4; // строго 1/4 от высоты плашки
-  const fontSize = barHeight / 2; // строго 1/2 от высоты плашки
+  const fontSize = (barHeight * 3) / 5; // строго 3/5 от высоты плашки
 
   return (
     <div
@@ -85,10 +85,10 @@ function CountryPill({
         height: `${barHeight}px`,
         borderRadius: `${radius}px`,
         paddingLeft: 0,
-        paddingRight: `${Math.round(barHeight * 0.32)}px`,
+        paddingRight: `${Math.round(barHeight * 0.34)}px`,
         gap: `${Math.round(barHeight * 0.24)}px`,
       }}
-      className={`flex w-full max-w-[360px] items-center overflow-hidden bg-white shadow-lg transition-all duration-700 ease-out ${
+      className={`flex w-full max-w-[340px] shrink-0 items-center overflow-hidden bg-white shadow-lg transition-all duration-700 ease-out ${
         highlight
           ? "ring-4 ring-fuchsia-400/90 shadow-[0_0_32px_rgba(217,70,239,0.55)] scale-[1.03]"
           : "ring-1 ring-black/10"
@@ -258,7 +258,6 @@ export function QualifiersBroadcastPage() {
     [state.revealed_ids, countryMap],
   );
 
-  // Слева — те, кто ещё не прошёл (кроме момента выезда текущей плашки)
   const remainingCountries = useMemo(
     () => countries.filter((c) => !revealedSet.has(c.id) || slidingId === c.id),
     [countries, revealedSet, slidingId],
@@ -266,11 +265,13 @@ export function QualifiersBroadcastPage() {
 
   const quota = Math.max(1, state.qualifiers_quota || 10);
   const isComplete = revealedCountries.length >= quota;
-  const barHeight = Math.max(44, Math.min(120, state.bar_height || 68));
+  const barHeight = Math.max(24, Math.min(120, state.bar_height || 44));
+  const gapPx = Math.max(4, Math.round(barHeight * 0.16));
   const bgColor = (state.bg_color || "#070514").trim() || "#070514";
   const bgImageUrl = (state.bg_image_url || "").trim();
 
   return (
+    /* Внешний контейнер на весь экран — дорисовывает фон при любых пропорциях */
     <div
       style={{
         backgroundColor: bgColor,
@@ -282,14 +283,21 @@ export function QualifiersBroadcastPage() {
             }
           : {}),
       }}
-      className="relative min-h-screen w-full cursor-none select-none overflow-hidden text-white"
+      className="fixed inset-0 flex cursor-none select-none items-center justify-center overflow-hidden text-white"
     >
-      {/* Лёгкое затемнение поверх фоновой картинки для читаемости заголовков */}
       {bgImageUrl && <div className="pointer-events-none absolute inset-0 bg-black/35" />}
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-[1520px] flex-col justify-center px-8 py-8">
-        <div className="mb-6 flex items-center justify-between">
-          <div className="text-xs font-bold tracking-[0.28em] text-white/85 uppercase drop-shadow">
+      {/* Закреплённая сцена строго 16:9 */}
+      <div
+        style={{
+          width: "min(100vw, calc(100vh * 16 / 9))",
+          height: "min(100vh, calc(100vw * 9 / 16))",
+        }}
+        className="relative z-10 flex flex-col px-10 py-7"
+      >
+        {/* Закреплённая верхняя шапка */}
+        <div className="flex shrink-0 items-center justify-between pb-4">
+          <div className="text-xs font-bold tracking-[0.28em] text-white/90 uppercase drop-shadow">
             LUSERFESTIVAL · QUALIFIERS
           </div>
           <div className="rounded-full border border-white/25 bg-black/30 px-4 py-1 text-sm font-bold text-white backdrop-blur-sm">
@@ -297,48 +305,54 @@ export function QualifiersBroadcastPage() {
           </div>
         </div>
 
-        {/* Слева — ещё не прошедшие / Not Qualified; Справа — Финалисты */}
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
-          {/* ЛЕВАЯ КОЛОНКА: ещё не прошедшие */}
-          <div className="flex flex-col items-start">
-            <p
-              className={`mb-4 text-sm font-bold tracking-[0.2em] uppercase drop-shadow transition-colors duration-500 ${
-                isComplete ? "text-white/70" : "text-white/90"
-              }`}
-            >
-              {isComplete ? "Not Qualified" : "Semi-Finalists"}
-            </p>
-            <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
-              {remainingCountries.map((c) => (
-                <CountryPill
-                  key={c.id}
-                  country={c}
-                  barHeight={Math.min(barHeight, 62)}
-                  textCase={state.text_case}
-                  dimmed={isComplete}
-                  slidingOut={slidingId === c.id}
-                />
-              ))}
-            </div>
+        {/* Закреплённые заголовки колонок */}
+        <div className="grid shrink-0 grid-cols-2 gap-10 pb-3">
+          <p
+            className={`text-sm font-bold tracking-[0.2em] uppercase drop-shadow transition-colors duration-500 ${
+              isComplete ? "text-white/70" : "text-white/95"
+            }`}
+          >
+            {isComplete ? "Not Qualified" : "Semi-Finalists"}
+          </p>
+          <p className="text-right text-sm font-bold tracking-[0.2em] text-white uppercase drop-shadow">
+            Qualified for the Final
+          </p>
+        </div>
+
+        {/* Основная область: 1 столбик слева, 1 столбик справа */}
+        <div className="grid min-h-0 flex-1 grid-cols-2 gap-10">
+          {/* ЛЕВАЯ КОЛОНКА (1 столбик) */}
+          <div
+            style={{ gap: `${gapPx}px` }}
+            className="flex min-h-0 flex-col items-start overflow-hidden"
+          >
+            {remainingCountries.map((c) => (
+              <CountryPill
+                key={c.id}
+                country={c}
+                barHeight={barHeight}
+                textCase={state.text_case}
+                dimmed={isComplete}
+                slidingOut={slidingId === c.id}
+              />
+            ))}
           </div>
 
-          {/* ПРАВАЯ КОЛОНКА: Финалисты */}
-          <div className="flex flex-col items-end">
-            <p className="mb-4 w-full max-w-[740px] text-right text-sm font-bold tracking-[0.2em] text-white uppercase drop-shadow">
-              Qualified for the Final
-            </p>
-            <div className="grid w-full max-w-[740px] grid-cols-1 justify-items-end gap-3 sm:grid-cols-2">
-              {revealedCountries.map((c) => (
-                <div key={c.id} className="animate-rise flex w-full justify-end">
-                  <CountryPill
-                    country={c}
-                    barHeight={barHeight}
-                    textCase={state.text_case}
-                    highlight={c.id === state.active_country_id}
-                  />
-                </div>
-              ))}
-            </div>
+          {/* ПРАВАЯ КОЛОНКА (1 столбик) */}
+          <div
+            style={{ gap: `${gapPx}px` }}
+            className="flex min-h-0 flex-col items-end overflow-hidden"
+          >
+            {revealedCountries.map((c) => (
+              <div key={c.id} className="animate-rise flex w-full shrink-0 justify-end">
+                <CountryPill
+                  country={c}
+                  barHeight={barHeight}
+                  textCase={state.text_case}
+                  highlight={c.id === state.active_country_id}
+                />
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -378,19 +392,19 @@ export function QualifiersBroadcastPage() {
             )}
 
             <div className="mb-6 shadow-2xl">
-              <CountryFlag country={overlayCountry} heightPx={Math.max(120, barHeight * 1.8)} />
+              <CountryFlag country={overlayCountry} heightPx={Math.max(120, barHeight * 2.2)} />
             </div>
 
             <div
               style={{
-                borderRadius: `${Math.round((barHeight * 1.3) / 4)}px`,
-                padding: `${Math.round(barHeight * 0.28)}px ${Math.round(barHeight * 0.65)}px`,
+                borderRadius: `${Math.round((Math.max(64, barHeight * 1.4)) / 4)}px`,
+                padding: `${Math.round(Math.max(18, barHeight * 0.35))}px ${Math.round(Math.max(40, barHeight * 0.8))}px`,
               }}
               className="bg-white shadow-2xl"
             >
               <h2
                 style={{
-                  fontSize: `${Math.round(barHeight * 0.8)}px`,
+                  fontSize: `${Math.round(Math.max(40, barHeight * 0.9))}px`,
                   lineHeight: 1.05,
                   color: "#2B2B2B",
                 }}
