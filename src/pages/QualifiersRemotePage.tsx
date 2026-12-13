@@ -8,6 +8,7 @@ import {
   Sparkles,
   Tv,
   Undo2,
+  Upload,
 } from "lucide-react";
 import {
   supabase,
@@ -19,24 +20,14 @@ import { useAuth } from "@/context/AuthContext";
 
 const ANIMATIONS: { id: BroadcastAnimationMode; title: string; desc: string }[] = [
   {
-    id: "spotlight",
-    title: "Написать страну на экране",
-    desc: "Крупный флаг и название по центру экрана, затем плашка встаёт в финалисты",
-  },
-  {
     id: "slide-out",
-    title: "Выдвинуть плашку из списка",
-    desc: "Выбранная плашка плавно выезжает из левого списка в правую колонку",
+    title: "Влево → Справа",
+    desc: "Плашка улетает влево за экран, затем прилетает справа в правый столбец",
   },
   {
-    id: "envelope",
-    title: "Конверт Евровидения",
-    desc: "Торжественное раскрытие с плашкой «QUALIFIED FOR THE FINAL»",
-  },
-  {
-    id: "cinematic-clip",
-    title: "Видео-отрывок + плашка",
-    desc: "Запускает видео страны на весь экран поверх флага и названия",
+    id: "spotlight",
+    title: "Вниз → Снизу вверх",
+    desc: "Плашка плавно пропадает вниз в левом столбце, затем выезжает снизу вверх в правом",
   },
 ];
 
@@ -47,9 +38,9 @@ export function QualifiersRemotePage() {
     id: true,
     revealed_ids: [],
     active_country_id: null,
-    animation_mode: "spotlight",
+    animation_mode: "slide-out",
     text_case: "upper",
-    bar_height: 68,
+    bar_height: 44,
     show_video: true,
     bg_color: "#070514",
     bg_image_url: "",
@@ -58,6 +49,7 @@ export function QualifiersRemotePage() {
   });
   const [bgColorInput, setBgColorInput] = useState("#070514");
   const [bgImageInput, setBgImageInput] = useState("");
+  const [uploadingBg, setUploadingBg] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -101,6 +93,29 @@ export function QualifiersRemotePage() {
     setBusy(false);
   }
 
+  async function handleBgFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingBg(true);
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "mp4";
+      const filePath = `bg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("country-videos")
+        .upload(filePath, file, { upsert: true, contentType: file.type || "application/octet-stream" });
+      if (upErr) throw new Error(upErr.message);
+
+      const { data: pub } = supabase.storage.from("country-videos").getPublicUrl(filePath);
+      setBgImageInput(pub.publicUrl);
+      await pushState({ bg_image_url: pub.publicUrl });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Ошибка загрузки фона");
+    } finally {
+      setUploadingBg(false);
+      e.target.value = "";
+    }
+  }
+
   async function revealCountry(countryId: string) {
     const already = state.revealed_ids.includes(countryId);
     const nextIds = already ? state.revealed_ids : [...state.revealed_ids, countryId];
@@ -130,6 +145,9 @@ export function QualifiersRemotePage() {
     });
   }
 
+  const activeAnimMode: BroadcastAnimationMode =
+    state.animation_mode === "slide-out" ? "slide-out" : "spotlight";
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8 pb-20">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -156,7 +174,7 @@ export function QualifiersRemotePage() {
       <section className="glass space-y-3 rounded-2xl p-4">
         <div className="flex items-center gap-2 text-sm font-bold">
           <Palette className="size-4 text-primary" />
-          Фон экрана трансляции
+          Фон экрана трансляции (цвет / картинка / GIF / MP4)
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -179,14 +197,27 @@ export function QualifiersRemotePage() {
           </div>
 
           <div>
-            <p className="mb-1 text-xs font-medium">Картинка фона (URL с интернета)</p>
-            <input
-              type="text"
-              value={bgImageInput}
-              onChange={(e) => setBgImageInput(e.target.value)}
-              placeholder="https://... (оставьте пустым для цвета)"
-              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs"
-            />
+            <p className="mb-1 text-xs font-medium">Фон (URL или файл: GIF, MP4, PNG/JPG)</p>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={bgImageInput}
+                onChange={(e) => setBgImageInput(e.target.value)}
+                placeholder="/bg.mp4, /bg.gif или https://..."
+                className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-xs"
+              />
+              <label className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-border bg-secondary px-2.5 text-xs font-medium hover:bg-secondary/80">
+                <Upload className="size-3.5" />
+                <span>{uploadingBg ? "…" : "Файл"}</span>
+                <input
+                  type="file"
+                  accept="image/*,video/mp4,video/webm,video/quicktime"
+                  disabled={uploadingBg}
+                  onChange={(e) => void handleBgFileUpload(e)}
+                  className="hidden"
+                />
+              </label>
+            </div>
           </div>
         </div>
 
@@ -214,7 +245,7 @@ export function QualifiersRemotePage() {
               }}
               className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-xs text-muted-foreground hover:bg-secondary"
             >
-              Убрать картинку
+              Убрать медиа-фон
             </button>
           )}
         </div>
@@ -233,7 +264,7 @@ export function QualifiersRemotePage() {
               type="button"
               onClick={() => void pushState({ animation_mode: a.id })}
               className={`rounded-xl border p-3 text-left transition-colors ${
-                state.animation_mode === a.id
+                activeAnimMode === a.id
                   ? "border-primary bg-primary/12"
                   : "border-border bg-background hover:bg-secondary/60"
               }`}
