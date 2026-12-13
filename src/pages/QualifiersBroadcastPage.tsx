@@ -66,15 +66,15 @@ function CountryPill({
   barHeight,
   textCase,
   dimmed = false,
-  slidingOut = false,
-  justLanded = false,
+  exitingDown = false,
+  enteringUp = false,
 }: {
   country: Country;
   barHeight: number;
   textCase: "upper" | "capitalize";
   dimmed?: boolean;
-  slidingOut?: boolean;
-  justLanded?: boolean;
+  exitingDown?: boolean;
+  enteringUp?: boolean;
 }) {
   const radius = barHeight / 4; // строго 1/4 от высоты плашки
   const fontSize = (barHeight * 3) / 5; // строго 3/5 от высоты плашки
@@ -88,11 +88,9 @@ function CountryPill({
         paddingRight: `${Math.round(barHeight * 0.34)}px`,
         gap: `${Math.round(barHeight * 0.24)}px`,
       }}
-      className={`relative flex w-full max-w-[260px] shrink-0 items-center overflow-hidden bg-white shadow-md ring-1 ring-black/10 transition-transform duration-500 ease-out will-change-transform ${
+      className={`relative flex w-full max-w-[260px] shrink-0 items-center overflow-hidden bg-white shadow-md ring-1 ring-black/10 transition-opacity duration-500 will-change-transform ${
         dimmed ? "opacity-40" : "opacity-100"
-      } ${slidingOut ? "translate-x-20 opacity-0 scale-105" : "translate-x-0"} ${
-        justLanded ? "esc-pill-enter" : ""
-      }`}
+      } ${exitingDown ? "esc-pill-exit-down" : ""} ${enteringUp ? "esc-pill-enter-up" : ""}`}
     >
       <CountryFlag country={country} heightPx={barHeight} flushLeft />
       <span
@@ -105,9 +103,7 @@ function CountryPill({
       >
         {formatCountryName(country.name, textCase)}
       </span>
-      {justLanded && (
-        <span className="esc-glint pointer-events-none absolute inset-0" />
-      )}
+      {enteringUp && <span className="esc-glint pointer-events-none absolute inset-0" />}
     </div>
   );
 }
@@ -138,7 +134,7 @@ function EmptyQualifierSlot({
       >
         {String(index + 1).padStart(2, "0")}
       </span>
-      <span className="h-[1px] flex-1 mx-3 bg-gradient-to-r from-white/15 via-white/5 to-transparent" />
+      <span className="mx-3 h-[1px] flex-1 bg-gradient-to-r from-white/15 via-white/5 to-transparent" />
     </div>
   );
 }
@@ -149,8 +145,12 @@ export function QualifiersBroadcastPage() {
   const [overlayPhase, setOverlayPhase] = useState<"idle" | "enter" | "show" | "exit">("idle");
   const [overlayCountry, setOverlayCountry] = useState<Country | null>(null);
   const [overlayNumber, setOverlayNumber] = useState<number>(1);
-  const [slidingId, setSlidingId] = useState<string | null>(null);
-  const [landedId, setLandedId] = useState<string | null>(null);
+
+  // Пошаговая анимация плашки: сначала вниз в левом столбце -> затем снизу вверх в правом -> затем видео
+  const [exitingLeftId, setExitingLeftId] = useState<string | null>(null);
+  const [hiddenRightId, setHiddenRightId] = useState<string | null>(null);
+  const [enteringRightId, setEnteringRightId] = useState<string | null>(null);
+
   const [soundUnlocked, setSoundUnlocked] = useState<boolean>(false);
   const lastNonceRef = useRef<number>(0);
   const timerRef = useRef<number[]>([]);
@@ -248,8 +248,9 @@ export function QualifiersBroadcastPage() {
     if (!target) {
       setOverlayPhase("idle");
       setOverlayCountry(null);
-      setSlidingId(null);
-      setLandedId(null);
+      setExitingLeftId(null);
+      setHiddenRightId(null);
+      setEnteringRightId(null);
       return;
     }
 
@@ -258,57 +259,70 @@ export function QualifiersBroadcastPage() {
 
     const hasVideo = Boolean(state.show_video && target.video_url);
 
-    if (state.animation_mode === "slide-out") {
-      setSlidingId(target.id);
-      setLandedId(target.id);
-      const tSlide = window.setTimeout(() => {
-        setSlidingId(null);
-      }, 850);
-      const tLand = window.setTimeout(() => {
-        setLandedId(null);
-      }, 1800);
-      timerRef.current.push(tSlide, tLand);
+    // Шаг 1 (0–520 мс): плашка уезжает ВНИЗ в левом столбце, в правом ещё не появляется
+    setOverlayPhase("idle");
+    setOverlayCountry(null);
+    setEnteringRightId(null);
+    setExitingLeftId(target.id);
+    setHiddenRightId(target.id);
 
-      if (hasVideo) {
-        const tStart = window.setTimeout(() => {
-          setOverlayCountry(target);
-          setOverlayPhase("enter");
-        }, 700);
-        const tShow = window.setTimeout(() => setOverlayPhase("show"), 760);
-        const tExit = window.setTimeout(() => setOverlayPhase("exit"), 10760);
-        const tEnd = window.setTimeout(() => {
-          setOverlayPhase("idle");
-          setOverlayCountry(null);
-        }, 11410);
-        timerRef.current.push(tStart, tShow, tExit, tEnd);
-      }
+    // Шаг 2 (520–1220 мс): исчезает из левого и появляется СНИЗУ ВВЕРХ в правом столбце
+    const tAppearRight = window.setTimeout(() => {
+      setExitingLeftId(null);
+      setHiddenRightId(null);
+      setEnteringRightId(target.id);
+    }, 520);
+    timerRef.current.push(tAppearRight);
+
+    // Если режим slide-out и видео выключено/нет — просто завершаем после прилёта в правый столбик
+    if (state.animation_mode === "slide-out" && !hasVideo) {
+      const tDone = window.setTimeout(() => {
+        setEnteringRightId(null);
+      }, 1700);
+      timerRef.current.push(tDone);
       return;
     }
 
-    setOverlayCountry(target);
-    setOverlayPhase("enter");
-    setLandedId(target.id);
-
+    // Шаг 3 (с 1250 мс): после того как плашка встала в правый столбик, запускается отрывок
     const holdDuration = hasVideo ? 10000 : 2800;
 
-    const t1 = window.setTimeout(() => setOverlayPhase("show"), 60);
-    const t2 = window.setTimeout(() => setOverlayPhase("exit"), holdDuration);
-    const t3 = window.setTimeout(() => {
+    const tOverlayStart = window.setTimeout(() => {
+      setOverlayCountry(target);
+      setOverlayPhase("enter");
+    }, 1250);
+
+    const tOverlayShow = window.setTimeout(() => {
+      setOverlayPhase("show");
+    }, 1310);
+
+    const tOverlayExit = window.setTimeout(() => {
+      setOverlayPhase("exit");
+    }, 1310 + holdDuration);
+
+    const tOverlayEnd = window.setTimeout(() => {
       setOverlayPhase("idle");
       setOverlayCountry(null);
-    }, holdDuration + 650);
-    const t4 = window.setTimeout(() => {
-      setLandedId(null);
-    }, holdDuration + 1800);
+      setEnteringRightId(null);
+    }, 1310 + holdDuration + 600);
 
-    timerRef.current.push(t1, t2, t3, t4);
-  }, [state.trigger_nonce, state.active_country_id, state.animation_mode, state.show_video, state.revealed_ids, countryMap]);
+    timerRef.current.push(tOverlayStart, tOverlayShow, tOverlayExit, tOverlayEnd);
+  }, [
+    state.trigger_nonce,
+    state.active_country_id,
+    state.animation_mode,
+    state.show_video,
+    state.revealed_ids,
+    countryMap,
+  ]);
 
-  // Гарантированный запуск видео: пробуем со звуком, если браузер блокирует — запускаем без звука
+  // Запуск видео СТРОГО 1 раз при переходе в "enter" (исправляет повтор звука при закрытии!)
   useEffect(() => {
     const vid = videoRef.current;
-    if (!vid || !overlayCountry?.video_url || !state.show_video || overlayPhase === "idle") return;
+    if (!vid || !overlayCountry?.video_url || !state.show_video || overlayPhase !== "enter") {
+      return;
+    }
     vid.currentTime = 0;
+    vid.volume = 1;
     vid.muted = false;
     const playPromise = vid.play();
     if (playPromise !== undefined) {
@@ -320,19 +334,46 @@ export function QualifiersBroadcastPage() {
     }
   }, [overlayCountry, overlayPhase, state.show_video]);
 
+  // Плавное затухание звука и остановка видео при закрытии оверлея (без перезапуска)
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || overlayPhase !== "exit") return;
+
+    const startVol = vid.volume;
+    const startTime = performance.now();
+    const fadeMs = 500;
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / fadeMs);
+      vid.volume = Math.max(0, startVol * (1 - progress));
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        vid.pause();
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [overlayPhase]);
+
   const revealedSet = useMemo(() => new Set(state.revealed_ids ?? []), [state.revealed_ids]);
 
   const revealedCountries = useMemo(
     () =>
       (state.revealed_ids ?? [])
+        .filter((id) => id !== hiddenRightId)
         .map((id) => countryMap.get(id))
         .filter((c): c is Country => Boolean(c)),
-    [state.revealed_ids, countryMap],
+    [state.revealed_ids, hiddenRightId, countryMap],
   );
 
   const remainingCountries = useMemo(
-    () => countries.filter((c) => !revealedSet.has(c.id) || slidingId === c.id),
-    [countries, revealedSet, slidingId],
+    () => countries.filter((c) => !revealedSet.has(c.id) || exitingLeftId === c.id),
+    [countries, revealedSet, exitingLeftId],
   );
 
   const quota = Math.max(1, state.qualifiers_quota || 10);
@@ -369,17 +410,25 @@ export function QualifiersBroadcastPage() {
           25% { opacity: 0.7; }
           100% { transform: translate3d(220%, 0, 0) skewX(-20deg); opacity: 0; }
         }
-        @keyframes escPillIn {
-          0% { transform: translate3d(36px, 0, 0) scale(0.96); opacity: 0; }
+        @keyframes escPillExitDown {
+          0% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+          100% { transform: translate3d(0, 76px, 0) scale(0.96); opacity: 0; }
+        }
+        @keyframes escPillEnterUp {
+          0% { transform: translate3d(0, 88px, 0) scale(0.96); opacity: 0; }
           100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
         }
         .esc-glint {
           background: linear-gradient(90deg, transparent, rgba(255,255,255,0.75), transparent);
-          animation: escSweep 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          animation: escSweep 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
           will-change: transform, opacity;
         }
-        .esc-pill-enter {
-          animation: escPillIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+        .esc-pill-exit-down {
+          animation: escPillExitDown 0.5s cubic-bezier(0.4, 0, 1, 1) forwards;
+          will-change: transform, opacity;
+        }
+        .esc-pill-enter-up {
+          animation: escPillEnterUp 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
           will-change: transform, opacity;
         }
       `}</style>
@@ -469,7 +518,7 @@ export function QualifiersBroadcastPage() {
                 barHeight={barHeight}
                 textCase={state.text_case}
                 dimmed={isComplete}
-                slidingOut={slidingId === c.id}
+                exitingDown={exitingLeftId === c.id}
               />
             ))}
           </div>
@@ -485,7 +534,7 @@ export function QualifiersBroadcastPage() {
                   country={c}
                   barHeight={barHeight}
                   textCase={state.text_case}
-                  justLanded={c.id === landedId}
+                  enteringUp={enteringRightId === c.id}
                 />
               </div>
             ))}
@@ -522,6 +571,7 @@ export function QualifiersBroadcastPage() {
               src={overlayCountry.video_url}
               autoPlay
               playsInline
+              loop={false}
               preload="auto"
               className="absolute inset-0 size-full object-cover"
             />
