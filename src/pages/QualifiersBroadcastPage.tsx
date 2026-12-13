@@ -151,8 +151,10 @@ export function QualifiersBroadcastPage() {
   const [overlayNumber, setOverlayNumber] = useState<number>(1);
   const [slidingId, setSlidingId] = useState<string | null>(null);
   const [landedId, setLandedId] = useState<string | null>(null);
+  const [soundUnlocked, setSoundUnlocked] = useState<boolean>(false);
   const lastNonceRef = useRef<number>(0);
   const timerRef = useRef<number[]>([]);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   function clearTimers() {
     for (const t of timerRef.current) window.clearTimeout(t);
@@ -188,6 +190,14 @@ export function QualifiersBroadcastPage() {
           if (next) {
             setState((prev) => ({ ...prev, ...next }));
           }
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "countries" },
+        async () => {
+          const { data } = await supabase.from("countries").select("*").order("position");
+          if (active && data) setCountries(data as Country[]);
         },
       )
       .subscribe();
@@ -294,6 +304,22 @@ export function QualifiersBroadcastPage() {
     timerRef.current.push(t1, t2, t3, t4);
   }, [state.trigger_nonce, state.active_country_id, state.animation_mode, state.show_video, state.revealed_ids, countryMap]);
 
+  // Гарантированный запуск видео: пробуем со звуком, если браузер блокирует — запускаем без звука
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !overlayCountry?.video_url || !state.show_video || overlayPhase === "idle") return;
+    vid.currentTime = 0;
+    vid.muted = false;
+    const playPromise = vid.play();
+    if (playPromise !== undefined) {
+      playPromise.catch(() => {
+        if (!videoRef.current) return;
+        videoRef.current.muted = true;
+        void videoRef.current.play().catch(() => {});
+      });
+    }
+  }, [overlayCountry, overlayPhase, state.show_video]);
+
   const revealedSet = useMemo(() => new Set(state.revealed_ids ?? []), [state.revealed_ids]);
 
   const revealedCountries = useMemo(
@@ -331,7 +357,10 @@ export function QualifiersBroadcastPage() {
             }
           : {}),
       }}
-      className="fixed inset-0 flex cursor-none select-none items-center justify-center overflow-hidden text-white"
+      onClick={() => setSoundUnlocked(true)}
+      className={`fixed inset-0 flex select-none items-center justify-center overflow-hidden text-white ${
+        soundUnlocked ? "cursor-none" : "cursor-pointer"
+      }`}
     >
       {/* Встроенные ключевые кадры в стиле ТВ-эфира Евровидения */}
       <style>{`
@@ -482,6 +511,13 @@ export function QualifiersBroadcastPage() {
         </div>
       </div>
 
+      {/* Ненавязчивая подсказка до первого клика (чтобы браузер разрешил звук видео) */}
+      {!soundUnlocked && (
+        <div className="fixed right-5 bottom-4 z-40 rounded-full border border-white/25 bg-black/55 px-3.5 py-1.5 text-[11px] font-medium text-white/80 backdrop-blur-md">
+          Кликните в любом месте экрана, чтобы включить звук видео и скрыть курсор
+        </div>
+      )}
+
       {/* Полноэкранный ТВ-оверлей прохода (нижняя треть экрана, чтобы было видно видео) */}
       {overlayCountry && overlayPhase !== "idle" && (
         <div
@@ -491,10 +527,12 @@ export function QualifiersBroadcastPage() {
         >
           {state.show_video && overlayCountry.video_url && (
             <video
+              ref={videoRef}
               key={overlayCountry.video_url}
               src={overlayCountry.video_url}
               autoPlay
               playsInline
+              preload="auto"
               className="absolute inset-0 size-full object-cover"
             />
           )}
