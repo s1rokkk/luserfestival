@@ -50,6 +50,12 @@ export type AppSettings = {
   reminder_at?: string | null;
   reminder_sent_at?: string | null;
   notify_votes?: boolean;
+  semi_recap_url?: string | null;
+  final_recap_url?: string | null;
+  recap_semi_tv?: boolean;
+  recap_semi_jury?: boolean;
+  recap_final_tv?: boolean;
+  recap_final_jury?: boolean;
 };
 
 export type BroadcastAnimationMode =
