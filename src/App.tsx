@@ -1,3 +1,4 @@
+import "./motion.css";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -38,16 +39,18 @@ function AppRoutes() {
       {!user ? (
         <TelegramWelcomeScreen />
       ) : (
-        <Routes>
-          <Route path="/" element={<RecapGate mode="tv"><TelevotePage /></RecapGate>} />
-          <Route path="/jury" element={<RecapGate mode="jury"><JuryPage /></RecapGate>} />
-          <Route path="/results" element={<ResultsPage />} />
-          <Route path="/winners" element={<WinnersPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="/remote" element={<QualifiersRemotePage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <main key={location.pathname} className="motion-page">
+          <Routes>
+            <Route path="/" element={<RecapGate mode="tv"><TelevotePage /></RecapGate>} />
+            <Route path="/jury" element={<RecapGate mode="jury"><JuryPage /></RecapGate>} />
+            <Route path="/results" element={<ResultsPage />} />
+            <Route path="/winners" element={<WinnersPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/remote" element={<QualifiersRemotePage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
       )}
     </div>
   );

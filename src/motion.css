@@ -1,0 +1,96 @@
+/* GPU-оптимизированная система анимаций (50–60 FPS)
+ * Анимируются только transform и opacity — без пересчёта layout.
+ */
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cardRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Плавный переход между страницами */
+.motion-page {
+  animation: pageEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+/* Плавное появление карточек (переопределяет стандартный animate-rise на GPU-версию) */
+.animate-rise {
+  animation: cardRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--stagger, 0ms);
+  will-change: transform, opacity;
+}
+
+/* Плавный микро-отклик на карточках и кнопках */
+.motion-card {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+  transform: translate3d(0, 0, 0);
+}
+
+.motion-card:hover {
+  transform: translate3d(0, -3px, 0);
+}
+
+button,
+a {
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    opacity 0.18s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Оптимизация скролла и рендера тяжёлых списков */
+.motion-list-item {
+  content-visibility: auto;
+  contain-intrinsic-size: 280px;
+}
+
+/* Уважение системной настройки «Уменьшение движения» */
+@media (prefers-reduced-motion: reduce) {
+  .motion-page,
+  .animate-rise {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .motion-card:hover,
+  button:active:not(:disabled) {
+    transform: none !important;
+  }
+}
