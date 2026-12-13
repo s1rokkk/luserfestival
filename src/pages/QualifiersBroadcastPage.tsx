@@ -24,6 +24,18 @@ function formatCountryName(name: string, mode: "upper" | "capitalize"): string {
     .replace(/(^|[\s-])([a-zа-яё])/gi, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
 }
 
+function isVideoUrl(url: string): boolean {
+  if (!url) return false;
+  const clean = url.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
+  return (
+    clean.endsWith(".mp4") ||
+    clean.endsWith(".webm") ||
+    clean.endsWith(".mov") ||
+    clean.endsWith(".m4v") ||
+    clean.endsWith(".ogg")
+  );
+}
+
 function CountryFlag({
   country,
   heightPx,
@@ -146,8 +158,12 @@ export function QualifiersBroadcastPage() {
   const [overlayCountry, setOverlayCountry] = useState<Country | null>(null);
   const [overlayNumber, setOverlayNumber] = useState<number>(1);
 
-  // Пошаговая анимация плашки: сначала вниз в левом столбце -> затем снизу вверх в правом -> затем видео
+  // Пошаговая GPU-анимация:
+  // 1) exitingLeftId улетает влево за экран
+  // 2) holdingSpaceId освобождает место через 220 мс -> нижние страны плавно поднимаются вверх
+  // 3) enteringRightId прилетает справа из-за экрана в правый столбик -> затем видео
   const [exitingLeftId, setExitingLeftId] = useState<string | null>(null);
+  const [holdingSpaceId, setHoldingSpaceId] = useState<string | null>(null);
   const [hiddenRightId, setHiddenRightId] = useState<string | null>(null);
   const [enteringRightId, setEnteringRightId] = useState<string | null>(null);
 
@@ -155,6 +171,7 @@ export function QualifiersBroadcastPage() {
   const lastNonceRef = useRef<number>(0);
   const timerRef = useRef<number[]>([]);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const bgVideoRef = useRef<HTMLVideoElement | null>(null);
 
   function clearTimers() {
     for (const t of timerRef.current) window.clearTimeout(t);
@@ -249,6 +266,7 @@ export function QualifiersBroadcastPage() {
       setOverlayPhase("idle");
       setOverlayCountry(null);
       setExitingLeftId(null);
+      setHoldingSpaceId(null);
       setHiddenRightId(null);
       setEnteringRightId(null);
       return;
@@ -259,22 +277,28 @@ export function QualifiersBroadcastPage() {
 
     const hasVideo = Boolean(state.show_video && target.video_url);
 
-    // Шаг 1 (0–520 мс): плашка уезжает ВНИЗ в левом столбце, в правом ещё не появляется
+    // Шаг 1 (0–520 мс): плашка уезжает влево за экран
     setOverlayPhase("idle");
     setOverlayCountry(null);
     setEnteringRightId(null);
     setExitingLeftId(target.id);
+    setHoldingSpaceId(target.id);
     setHiddenRightId(target.id);
 
-    // Шаг 2 (520–1220 мс): исчезает из левого и появляется СНИЗУ ВВЕРХ в правом столбце
+    // Шаг 1.5 (220 мс): освобождаем место — нижние плашки плавно едут вверх на GPU
+    const tCollapseSpace = window.setTimeout(() => {
+      setHoldingSpaceId(null);
+    }, 220);
+
+    // Шаг 2 (540 мс): плашка уже за экраном слева -> прилетает справа в правый столбец
     const tAppearRight = window.setTimeout(() => {
       setExitingLeftId(null);
       setHiddenRightId(null);
       setEnteringRightId(target.id);
-    }, 520);
-    timerRef.current.push(tAppearRight);
+    }, 540);
 
-    // Если режим slide-out и видео выключено/нет — просто завершаем после прилёта в правый столбик
+    timerRef.current.push(tCollapseSpace, tAppearRight);
+
     if (state.animation_mode === "slide-out" && !hasVideo) {
       const tDone = window.setTimeout(() => {
         setEnteringRightId(null);
@@ -283,7 +307,7 @@ export function QualifiersBroadcastPage() {
       return;
     }
 
-    // Шаг 3 (с 1250 мс): после того как плашка встала в правый столбик, запускается отрывок
+    // Шаг 3 (с 1250 мс): запускается 10-секундный отрывок
     const holdDuration = hasVideo ? 10000 : 2800;
 
     const tOverlayStart = window.setTimeout(() => {
@@ -315,7 +339,7 @@ export function QualifiersBroadcastPage() {
     countryMap,
   ]);
 
-  // Запуск видео СТРОГО 1 раз при переходе в "enter" (исправляет повтор звука при закрытии!)
+  // Запуск видео-отрывка СТРОГО 1 раз при переходе в "enter"
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid || !overlayCountry?.video_url || !state.show_video || overlayPhase !== "enter") {
@@ -334,7 +358,7 @@ export function QualifiersBroadcastPage() {
     }
   }, [overlayCountry, overlayPhase, state.show_video]);
 
-  // Плавное затухание звука и остановка видео при закрытии оверлея (без перезапуска)
+  // Плавное затухание звука и остановка видео при закрытии оверлея
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid || overlayPhase !== "exit") return;
@@ -360,6 +384,20 @@ export function QualifiersBroadcastPage() {
     };
   }, [overlayPhase]);
 
+  // Оптимизация 60 FPS: ставим фоновое видео на паузу, пока идёт полноэкранный отрывок
+  useEffect(() => {
+    const bgVid = bgVideoRef.current;
+    if (!bgVid) return;
+    const overlayPlaying = Boolean(
+      overlayCountry && overlayPhase !== "idle" && state.show_video && overlayCountry.video_url,
+    );
+    if (overlayPlaying) {
+      bgVid.pause();
+    } else {
+      void bgVid.play().catch(() => {});
+    }
+  }, [overlayCountry, overlayPhase, state.show_video, state.bg_image_url]);
+
   const revealedSet = useMemo(() => new Set(state.revealed_ids ?? []), [state.revealed_ids]);
 
   const revealedCountries = useMemo(
@@ -371,33 +409,36 @@ export function QualifiersBroadcastPage() {
     [state.revealed_ids, hiddenRightId, countryMap],
   );
 
-  const remainingCountries = useMemo(
-    () => countries.filter((c) => !revealedSet.has(c.id) || exitingLeftId === c.id),
-    [countries, revealedSet, exitingLeftId],
-  );
+  // Левый столбик с сохранением порядка DOM и вычислением плавных Y-позиций
+  const leftItems = useMemo(() => {
+    const visible = countries.filter((c) => !revealedSet.has(c.id) || c.id === exitingLeftId);
+    let slot = 0;
+    return visible.map((country, rawIdx) => {
+      const isExiting = country.id === exitingLeftId;
+      if (isExiting && country.id !== holdingSpaceId) {
+        return { country, yIndex: rawIdx, isExiting: true };
+      }
+      const yIndex = slot;
+      slot += 1;
+      return { country, yIndex, isExiting };
+    });
+  }, [countries, revealedSet, exitingLeftId, holdingSpaceId]);
 
   const quota = Math.max(1, state.qualifiers_quota || 10);
   const isComplete = revealedCountries.length >= quota;
   const barHeight = Math.max(24, Math.min(120, state.bar_height || 44));
   const gapPx = Math.max(4, Math.round(barHeight * 0.16));
+  const rowStep = barHeight + gapPx;
   const bgColor = (state.bg_color || "#070514").trim() || "#070514";
-  const bgImageUrl = (state.bg_image_url || "").trim();
+  const bgMediaUrl = (state.bg_image_url || "").trim();
+  const bgIsVideo = isVideoUrl(bgMediaUrl);
   const emptySlotsCount = Math.max(0, quota - revealedCountries.length);
 
   const overlayPillHeight = Math.max(64, Math.round(barHeight * 1.35));
 
   return (
     <div
-      style={{
-        backgroundColor: bgColor,
-        ...(bgImageUrl
-          ? {
-              backgroundImage: `url("${bgImageUrl}")`,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-            }
-          : {}),
-      }}
+      style={{ backgroundColor: bgColor }}
       onClick={() => setSoundUnlocked(true)}
       className={`fixed inset-0 flex select-none items-center justify-center overflow-hidden text-white ${
         soundUnlocked ? "cursor-none" : "cursor-pointer"
@@ -431,10 +472,37 @@ export function QualifiersBroadcastPage() {
           animation: escPillEnterRight 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
           will-change: transform;
         }
+        .esc-left-slot {
+          transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+          will-change: transform;
+        }
       `}</style>
 
-      {/* Статичная сценическая подсветка (без размытия для стабильных 60 FPS) */}
-      {!bgImageUrl ? (
+      {/* Фон: зацикленное видео (MP4/WebM/MOV), GIF/картинка или статичная сценическая подсветка */}
+      {bgMediaUrl ? (
+        <>
+          {bgIsVideo ? (
+            <video
+              ref={bgVideoRef}
+              key={bgMediaUrl}
+              src={bgMediaUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="auto"
+              className="pointer-events-none absolute inset-0 size-full object-cover"
+            />
+          ) : (
+            <img
+              src={bgMediaUrl}
+              alt=""
+              className="pointer-events-none absolute inset-0 size-full object-cover"
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-black/50" />
+        </>
+      ) : (
         <div
           className="pointer-events-none absolute inset-0"
           style={{
@@ -442,8 +510,6 @@ export function QualifiersBroadcastPage() {
               "radial-gradient(ellipse 45% 60% at 22% 0%, rgba(217,70,239,0.22), transparent 70%), radial-gradient(ellipse 45% 60% at 78% 0%, rgba(34,211,238,0.18), transparent 70%), radial-gradient(circle at 50% 0%, rgba(255,255,255,0.06), transparent 55%)",
           }}
         />
-      ) : (
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-black/50" />
       )}
 
       {/* Закреплённая сцена строго 16:9 */}
@@ -504,22 +570,27 @@ export function QualifiersBroadcastPage() {
           </div>
         </div>
 
-        {/* Основная область: 1 столбик слева, 1 столбик справа */}
+        {/* Основная область: 1 столбик слева (с плавным GPU-сдвигом вверх), 1 столбик справа */}
         <div className="grid min-h-0 flex-1 grid-cols-2 gap-10">
-          {/* ЛЕВАЯ КОЛОНКА (1 столбик) */}
-          <div
-            style={{ gap: `${gapPx}px` }}
-            className="flex min-h-0 flex-col items-start overflow-visible"
-          >
-            {remainingCountries.map((c) => (
-              <CountryPill
-                key={c.id}
-                country={c}
-                barHeight={barHeight}
-                textCase={state.text_case}
-                dimmed={isComplete}
-                exitingLeft={exitingLeftId === c.id}
-              />
+          {/* ЛЕВАЯ КОЛОНКА (абсолютные GPU-слоты для плавного подъёма нижних стран) */}
+          <div className="relative min-h-0 overflow-visible">
+            {leftItems.map(({ country, yIndex, isExiting }) => (
+              <div
+                key={country.id}
+                style={{
+                  transform: `translate3d(0, ${yIndex * rowStep}px, 0)`,
+                  zIndex: isExiting ? 20 : 10,
+                }}
+                className="esc-left-slot absolute top-0 left-0 w-full"
+              >
+                <CountryPill
+                  country={country}
+                  barHeight={barHeight}
+                  textCase={state.text_case}
+                  dimmed={isComplete}
+                  exitingLeft={isExiting}
+                />
+              </div>
             ))}
           </div>
 
