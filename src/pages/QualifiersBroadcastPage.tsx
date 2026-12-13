@@ -66,15 +66,15 @@ function CountryPill({
   barHeight,
   textCase,
   dimmed = false,
-  exitingDown = false,
-  enteringUp = false,
+  exitingLeft = false,
+  enteringRight = false,
 }: {
   country: Country;
   barHeight: number;
   textCase: "upper" | "capitalize";
   dimmed?: boolean;
-  exitingDown?: boolean;
-  enteringUp?: boolean;
+  exitingLeft?: boolean;
+  enteringRight?: boolean;
 }) {
   const radius = barHeight / 4; // строго 1/4 от высоты плашки
   const fontSize = (barHeight * 3) / 5; // строго 3/5 от высоты плашки
@@ -90,7 +90,7 @@ function CountryPill({
       }}
       className={`relative flex w-full max-w-[260px] shrink-0 items-center overflow-hidden bg-white shadow-md ring-1 ring-black/10 transition-opacity duration-500 will-change-transform ${
         dimmed ? "opacity-40" : "opacity-100"
-      } ${exitingDown ? "esc-pill-exit-down" : ""} ${enteringUp ? "esc-pill-enter-up" : ""}`}
+      } ${exitingLeft ? "esc-pill-exit-left" : ""} ${enteringRight ? "esc-pill-enter-right" : ""}`}
     >
       <CountryFlag country={country} heightPx={barHeight} flushLeft />
       <span
@@ -103,7 +103,7 @@ function CountryPill({
       >
         {formatCountryName(country.name, textCase)}
       </span>
-      {enteringUp && <span className="esc-glint pointer-events-none absolute inset-0" />}
+      {enteringRight && <span className="esc-glint pointer-events-none absolute inset-0" />}
     </div>
   );
 }
@@ -410,26 +410,26 @@ export function QualifiersBroadcastPage() {
           25% { opacity: 0.7; }
           100% { transform: translate3d(220%, 0, 0) skewX(-20deg); opacity: 0; }
         }
-        @keyframes escPillExitDown {
-          0% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
-          100% { transform: translate3d(0, 76px, 0) scale(0.96); opacity: 0; }
+        @keyframes escPillExitLeft {
+          0% { transform: translate3d(0, 0, 0); opacity: 1; }
+          100% { transform: translate3d(-60vw, 0, 0); opacity: 1; }
         }
-        @keyframes escPillEnterUp {
-          0% { transform: translate3d(0, 88px, 0) scale(0.96); opacity: 0; }
-          100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+        @keyframes escPillEnterRight {
+          0% { transform: translate3d(60vw, 0, 0); opacity: 1; }
+          100% { transform: translate3d(0, 0, 0); opacity: 1; }
         }
         .esc-glint {
           background: linear-gradient(90deg, transparent, rgba(255,255,255,0.75), transparent);
           animation: escSweep 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
           will-change: transform, opacity;
         }
-        .esc-pill-exit-down {
-          animation: escPillExitDown 0.5s cubic-bezier(0.4, 0, 1, 1) forwards;
-          will-change: transform, opacity;
+        .esc-pill-exit-left {
+          animation: escPillExitLeft 0.52s cubic-bezier(0.4, 0, 1, 1) forwards;
+          will-change: transform;
         }
-        .esc-pill-enter-up {
-          animation: escPillEnterUp 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
-          will-change: transform, opacity;
+        .esc-pill-enter-right {
+          animation: escPillEnterRight 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
+          will-change: transform;
         }
       `}</style>
 
@@ -509,7 +509,7 @@ export function QualifiersBroadcastPage() {
           {/* ЛЕВАЯ КОЛОНКА (1 столбик) */}
           <div
             style={{ gap: `${gapPx}px` }}
-            className="flex min-h-0 flex-col items-start overflow-hidden"
+            className="flex min-h-0 flex-col items-start overflow-visible"
           >
             {remainingCountries.map((c) => (
               <CountryPill
@@ -518,7 +518,7 @@ export function QualifiersBroadcastPage() {
                 barHeight={barHeight}
                 textCase={state.text_case}
                 dimmed={isComplete}
-                exitingDown={exitingLeftId === c.id}
+                exitingLeft={exitingLeftId === c.id}
               />
             ))}
           </div>
@@ -526,7 +526,7 @@ export function QualifiersBroadcastPage() {
           {/* ПРАВАЯ КОЛОНКА (1 столбик: прошедшие + пустые номерные слоты Евровидения) */}
           <div
             style={{ gap: `${gapPx}px` }}
-            className="flex min-h-0 flex-col items-end overflow-hidden"
+            className="flex min-h-0 flex-col items-end overflow-visible"
           >
             {revealedCountries.map((c) => (
               <div key={c.id} className="flex w-full shrink-0 justify-end">
@@ -534,7 +534,7 @@ export function QualifiersBroadcastPage() {
                   country={c}
                   barHeight={barHeight}
                   textCase={state.text_case}
-                  enteringUp={enteringRightId === c.id}
+                  enteringRight={enteringRightId === c.id}
                 />
               </div>
             ))}
