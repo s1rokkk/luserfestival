@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { SiteHeader } from "@/components/SiteHeader";
 import { CountdownBanner } from "@/components/CountdownBanner";
 import { TelegramWelcomeScreen } from "@/components/TelegramWelcomeScreen";
+import { RecapGate } from "@/components/RecapGate";
 import { TelevotePage } from "@/pages/TelevotePage";
 import { JuryPage } from "@/pages/JuryPage";
 import { ResultsPage } from "@/pages/ResultsPage";
@@ -38,8 +39,8 @@ function AppRoutes() {
         <TelegramWelcomeScreen />
       ) : (
         <Routes>
-          <Route path="/" element={<TelevotePage />} />
-          <Route path="/jury" element={<JuryPage />} />
+          <Route path="/" element={<RecapGate mode="tv"><TelevotePage /></RecapGate>} />
+          <Route path="/jury" element={<RecapGate mode="jury"><JuryPage /></RecapGate>} />
           <Route path="/results" element={<ResultsPage />} />
           <Route path="/winners" element={<WinnersPage />} />
           <Route path="/profile" element={<ProfilePage />} />
