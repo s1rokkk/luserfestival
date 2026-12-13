@@ -67,12 +67,14 @@ function CountryPill({
   textCase,
   dimmed = false,
   slidingOut = false,
+  justLanded = false,
 }: {
   country: Country;
   barHeight: number;
   textCase: "upper" | "capitalize";
   dimmed?: boolean;
   slidingOut?: boolean;
+  justLanded?: boolean;
 }) {
   const radius = barHeight / 4; // строго 1/4 от высоты плашки
   const fontSize = (barHeight * 3) / 5; // строго 3/5 от высоты плашки
@@ -86,9 +88,11 @@ function CountryPill({
         paddingRight: `${Math.round(barHeight * 0.34)}px`,
         gap: `${Math.round(barHeight * 0.24)}px`,
       }}
-      className={`flex w-full max-w-[260px] shrink-0 items-center overflow-hidden bg-white shadow-lg ring-1 ring-black/10 transition-all duration-700 ease-out ${
-        dimmed ? "opacity-40" : "opacity-100"
-      } ${slidingOut ? "translate-x-16 opacity-0 scale-105" : "translate-x-0"}`}
+      className={`relative flex w-full max-w-[260px] shrink-0 items-center overflow-hidden bg-white shadow-[0_6px_20px_rgba(0,0,0,0.28)] ring-1 ring-black/10 transition-all duration-700 ease-out ${
+        dimmed ? "opacity-40 grayscale-[35%]" : "opacity-100"
+      } ${slidingOut ? "translate-x-20 opacity-0 scale-105" : "translate-x-0"} ${
+        justLanded ? "esc-pill-enter" : ""
+      }`}
     >
       <CountryFlag country={country} heightPx={barHeight} flushLeft />
       <span
@@ -101,6 +105,40 @@ function CountryPill({
       >
         {formatCountryName(country.name, textCase)}
       </span>
+      {justLanded && (
+        <span className="esc-glint pointer-events-none absolute inset-0" />
+      )}
+    </div>
+  );
+}
+
+function EmptyQualifierSlot({
+  index,
+  barHeight,
+}: {
+  index: number;
+  barHeight: number;
+}) {
+  const radius = barHeight / 4;
+  const numSize = Math.max(10, Math.round(barHeight * 0.34));
+
+  return (
+    <div
+      style={{
+        height: `${barHeight}px`,
+        borderRadius: `${radius}px`,
+        paddingLeft: `${Math.round(barHeight * 0.35)}px`,
+        paddingRight: `${Math.round(barHeight * 0.35)}px`,
+      }}
+      className="flex w-full max-w-[260px] shrink-0 items-center justify-between border border-white/15 bg-white/[0.06] backdrop-blur-sm transition-all duration-500"
+    >
+      <span
+        style={{ fontSize: `${numSize}px` }}
+        className="font-bold tracking-[0.2em] text-white/30 tabular-nums"
+      >
+        {String(index + 1).padStart(2, "0")}
+      </span>
+      <span className="h-[1px] flex-1 mx-3 bg-gradient-to-r from-white/15 via-white/5 to-transparent" />
     </div>
   );
 }
@@ -110,7 +148,9 @@ export function QualifiersBroadcastPage() {
   const [state, setState] = useState<BroadcastState>(DEFAULT_STATE);
   const [overlayPhase, setOverlayPhase] = useState<"idle" | "enter" | "show" | "exit">("idle");
   const [overlayCountry, setOverlayCountry] = useState<Country | null>(null);
+  const [overlayNumber, setOverlayNumber] = useState<number>(1);
   const [slidingId, setSlidingId] = useState<string | null>(null);
+  const [landedId, setLandedId] = useState<string | null>(null);
   const lastNonceRef = useRef<number>(0);
   const timerRef = useRef<number[]>([]);
 
@@ -199,17 +239,25 @@ export function QualifiersBroadcastPage() {
       setOverlayPhase("idle");
       setOverlayCountry(null);
       setSlidingId(null);
+      setLandedId(null);
       return;
     }
+
+    const idx = (state.revealed_ids ?? []).indexOf(target.id);
+    setOverlayNumber(idx >= 0 ? idx + 1 : (state.revealed_ids ?? []).length);
 
     const hasVideo = Boolean(state.show_video && target.video_url);
 
     if (state.animation_mode === "slide-out") {
       setSlidingId(target.id);
+      setLandedId(target.id);
       const tSlide = window.setTimeout(() => {
         setSlidingId(null);
       }, 850);
-      timerRef.current.push(tSlide);
+      const tLand = window.setTimeout(() => {
+        setLandedId(null);
+      }, 1800);
+      timerRef.current.push(tSlide, tLand);
 
       if (hasVideo) {
         const tStart = window.setTimeout(() => {
@@ -229,6 +277,7 @@ export function QualifiersBroadcastPage() {
 
     setOverlayCountry(target);
     setOverlayPhase("enter");
+    setLandedId(target.id);
 
     const holdDuration = hasVideo ? 5200 : 2800;
 
@@ -238,9 +287,12 @@ export function QualifiersBroadcastPage() {
       setOverlayPhase("idle");
       setOverlayCountry(null);
     }, holdDuration + 650);
+    const t4 = window.setTimeout(() => {
+      setLandedId(null);
+    }, holdDuration + 1800);
 
-    timerRef.current.push(t1, t2, t3);
-  }, [state.trigger_nonce, state.active_country_id, state.animation_mode, state.show_video, countryMap]);
+    timerRef.current.push(t1, t2, t3, t4);
+  }, [state.trigger_nonce, state.active_country_id, state.animation_mode, state.show_video, state.revealed_ids, countryMap]);
 
   const revealedSet = useMemo(() => new Set(state.revealed_ids ?? []), [state.revealed_ids]);
 
@@ -263,9 +315,11 @@ export function QualifiersBroadcastPage() {
   const gapPx = Math.max(4, Math.round(barHeight * 0.16));
   const bgColor = (state.bg_color || "#070514").trim() || "#070514";
   const bgImageUrl = (state.bg_image_url || "").trim();
+  const emptySlotsCount = Math.max(0, quota - revealedCountries.length);
+
+  const overlayPillHeight = Math.max(64, Math.round(barHeight * 1.35));
 
   return (
-    /* Внешний контейнер на весь экран — дорисовывает фон при любых пропорциях */
     <div
       style={{
         backgroundColor: bgColor,
@@ -279,7 +333,50 @@ export function QualifiersBroadcastPage() {
       }}
       className="fixed inset-0 flex cursor-none select-none items-center justify-center overflow-hidden text-white"
     >
-      {bgImageUrl && <div className="pointer-events-none absolute inset-0 bg-black/35" />}
+      {/* Встроенные ключевые кадры в стиле ТВ-эфира Евровидения */}
+      <style>{`
+        @keyframes escSweep {
+          0% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+          25% { opacity: 0.7; }
+          100% { transform: translateX(220%) skewX(-20deg); opacity: 0; }
+        }
+        @keyframes escPillIn {
+          0% { transform: translateX(36px) scale(0.96); opacity: 0; }
+          100% { transform: translateX(0) scale(1); opacity: 1; }
+        }
+        @keyframes escBeam {
+          0%, 100% { transform: rotate(-12deg) translateY(0px); opacity: 0.22; }
+          50% { transform: rotate(-6deg) translateY(-12px); opacity: 0.36; }
+        }
+        @keyframes escBeamRight {
+          0%, 100% { transform: rotate(12deg) translateY(0px); opacity: 0.2; }
+          50% { transform: rotate(6deg) translateY(-10px); opacity: 0.34; }
+        }
+        .esc-glint {
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.75), transparent);
+          animation: escSweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .esc-pill-enter {
+          animation: escPillIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .esc-beam-left {
+          animation: escBeam 9s ease-in-out infinite;
+        }
+        .esc-beam-right {
+          animation: escBeamRight 11s ease-in-out infinite;
+        }
+      `}</style>
+
+      {/* Атмосферные сценические лучи Евровидения */}
+      {!bgImageUrl ? (
+        <>
+          <div className="esc-beam-left pointer-events-none absolute -top-1/3 left-[10%] h-[130%] w-[36%] bg-gradient-to-b from-fuchsia-500/30 via-purple-500/10 to-transparent blur-3xl" />
+          <div className="esc-beam-right pointer-events-none absolute -top-1/3 right-[10%] h-[130%] w-[36%] bg-gradient-to-b from-cyan-400/25 via-indigo-500/10 to-transparent blur-3xl" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(255,255,255,0.08),transparent_55%)]" />
+        </>
+      ) : (
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-black/50" />
+      )}
 
       {/* Закреплённая сцена строго 16:9 */}
       <div
@@ -287,30 +384,56 @@ export function QualifiersBroadcastPage() {
           width: "min(100vw, calc(100vh * 16 / 9))",
           height: "min(100vh, calc(100vw * 9 / 16))",
         }}
-        className="relative z-10 flex flex-col px-10 py-7"
+        className="relative z-10 flex flex-col px-10 py-6"
       >
-        {/* Закреплённая верхняя шапка */}
+        {/* Закреплённая верхняя ТВ-шапка */}
         <div className="flex shrink-0 items-center justify-between pb-4">
-          <div className="text-xs font-bold tracking-[0.28em] text-white/90 uppercase drop-shadow">
-            LUSERFESTIVAL · QUALIFIERS
+          <div className="flex items-center gap-3">
+            <span className="inline-flex size-2.5 rounded-full bg-fuchsia-400 shadow-[0_0_12px_rgba(232,121,249,0.9)]" />
+            <div className="text-xs font-bold tracking-[0.3em] text-white/95 uppercase drop-shadow">
+              LUSERFESTIVAL · QUALIFIERS
+            </div>
           </div>
-          <div className="rounded-full border border-white/25 bg-black/30 px-4 py-1 text-sm font-bold text-white backdrop-blur-sm">
-            {revealedCountries.length} / {quota}
+
+          {/* Индикатор прогресса финалистов (точки + счётчик) */}
+          <div className="flex items-center gap-3 rounded-full border border-white/20 bg-black/35 px-4 py-1.5 backdrop-blur-md">
+            <div className="hidden items-center gap-1.5 sm:flex">
+              {Array.from({ length: Math.min(quota, 15) }).map((_, i) => (
+                <span
+                  key={i}
+                  className={`h-1.5 rounded-full transition-all duration-500 ${
+                    i < revealedCountries.length
+                      ? "w-4 bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)]"
+                      : "w-1.5 bg-white/25"
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="text-xs font-extrabold tracking-widest text-white tabular-nums">
+              {revealedCountries.length} / {quota}
+            </span>
           </div>
         </div>
 
-        {/* Закреплённые заголовки колонок */}
+        {/* Закреплённые заголовки колонок с тонкой эфирной линией */}
         <div className="grid shrink-0 grid-cols-2 gap-10 pb-3">
-          <p
-            className={`text-sm font-bold tracking-[0.2em] uppercase drop-shadow transition-colors duration-500 ${
-              isComplete ? "text-white/70" : "text-white/95"
-            }`}
-          >
-            {isComplete ? "Not Qualified" : "Semi-Finalists"}
-          </p>
-          <p className="text-right text-sm font-bold tracking-[0.2em] text-white uppercase drop-shadow">
-            Qualified for the Final
-          </p>
+          <div className="flex flex-col items-start gap-1.5">
+            <p
+              className={`text-sm font-extrabold tracking-[0.24em] uppercase drop-shadow transition-colors duration-500 ${
+                isComplete ? "text-white/65" : "text-white"
+              }`}
+            >
+              {isComplete ? "Not Qualified" : "Semi-Finalists"}
+            </p>
+            <div className="h-[2px] w-24 bg-gradient-to-r from-white/70 to-transparent" />
+          </div>
+
+          <div className="flex flex-col items-end gap-1.5">
+            <p className="text-right text-sm font-extrabold tracking-[0.24em] text-white uppercase drop-shadow">
+              Qualified for the Final
+            </p>
+            <div className="h-[2px] w-28 bg-gradient-to-l from-white/80 to-transparent" />
+          </div>
         </div>
 
         {/* Основная область: 1 столбик слева, 1 столбик справа */}
@@ -332,25 +455,34 @@ export function QualifiersBroadcastPage() {
             ))}
           </div>
 
-          {/* ПРАВАЯ КОЛОНКА (1 столбик) */}
+          {/* ПРАВАЯ КОЛОНКА (1 столбик: прошедшие + пустые номерные слоты Евровидения) */}
           <div
             style={{ gap: `${gapPx}px` }}
             className="flex min-h-0 flex-col items-end overflow-hidden"
           >
             {revealedCountries.map((c) => (
-              <div key={c.id} className="animate-rise flex w-full shrink-0 justify-end">
+              <div key={c.id} className="flex w-full shrink-0 justify-end">
                 <CountryPill
                   country={c}
                   barHeight={barHeight}
                   textCase={state.text_case}
+                  justLanded={c.id === landedId}
                 />
               </div>
+            ))}
+
+            {Array.from({ length: emptySlotsCount }).map((_, idx) => (
+              <EmptyQualifierSlot
+                key={`slot-${revealedCountries.length + idx}`}
+                index={revealedCountries.length + idx}
+                barHeight={barHeight}
+              />
             ))}
           </div>
         </div>
       </div>
 
-      {/* Полноэкранный оверлей анимации и видео (плашка снизу, чтобы было видно видео) */}
+      {/* Полноэкранный ТВ-оверлей прохода (нижняя треть экрана, чтобы было видно видео) */}
       {overlayCountry && overlayPhase !== "idle" && (
         <div
           className={`fixed inset-0 z-50 flex items-end justify-center bg-black/80 pb-10 transition-opacity duration-500 ${
@@ -367,48 +499,37 @@ export function QualifiersBroadcastPage() {
             />
           )}
 
+          {/* Мягкий нижний градиент для контраста ТВ-плашки */}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
 
+          {/* Эфирная нижняя треть (Lower Third) в стиле Евровидения */}
           <div
             className={`relative z-10 flex flex-col items-center px-6 text-center transition-all duration-700 ease-out ${
               overlayPhase === "show"
                 ? "translate-y-0 scale-100 opacity-100"
                 : state.animation_mode === "envelope"
-                  ? "translate-y-8 scale-90 opacity-0"
-                  : "translate-y-12 scale-95 opacity-0"
+                  ? "translate-y-10 scale-90 opacity-0"
+                  : "translate-y-14 scale-95 opacity-0"
             }`}
           >
-            <div className="mb-3 rounded-full border border-white/35 bg-black/55 px-5 py-1 text-xs font-bold tracking-[0.26em] text-white uppercase backdrop-blur-md">
-              QUALIFIED FOR THE GRAND FINAL
+            <div className="mb-3 flex items-center gap-2.5 rounded-full border border-white/30 bg-black/60 px-5 py-1.5 text-xs font-extrabold tracking-[0.26em] text-white uppercase shadow-xl backdrop-blur-md">
+              <span className="text-fuchsia-400">♥</span>
+              <span>QUALIFIED FOR THE GRAND FINAL</span>
+              <span className="text-white/50">·</span>
+              <span className="text-white/85 tabular-nums">
+                {overlayNumber} / {quota}
+              </span>
             </div>
 
-            <div
+            <h2
               style={{
-                height: `${Math.max(64, Math.round(barHeight * 1.35))}px`,
-                borderRadius: `${Math.max(64, Math.round(barHeight * 1.35)) / 4}px`,
-                paddingLeft: 0,
-                paddingRight: `${Math.round(Math.max(64, barHeight * 1.35) * 0.4)}px`,
-                gap: `${Math.round(Math.max(64, barHeight * 1.35) * 0.26)}px`,
+                fontSize: `${Math.round(Math.max(52, overlayPillHeight * 0.95))}px`,
+                lineHeight: 1.05,
               }}
-              className="flex items-center overflow-hidden bg-white shadow-2xl"
+              className="font-extrabold tracking-tight text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.9)]"
             >
-              <CountryFlag
-                country={overlayCountry}
-                heightPx={Math.max(64, Math.round(barHeight * 1.35))}
-                flushLeft
-              />
-              <h2
-                style={{
-                  fontSize: `${Math.round((Math.max(64, Math.round(barHeight * 1.35)) * 3) / 5)}px`,
-                  lineHeight: 1,
-                  color: "#2B2B2B",
-                }}
-                className="font-bold tracking-tight"
-              >
-                {formatCountryName(overlayCountry.name, state.text_case)}
-              </h2>
-            </div>
-
+              {formatCountryName(overlayCountry.name, state.text_case)}
+            </h2>
           </div>
         </div>
       )}
