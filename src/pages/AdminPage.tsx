@@ -14,6 +14,7 @@ import {
   Tv,
   Upload,
   UserPlus,
+  Youtube,
 } from "lucide-react";
 import {
   supabase,
@@ -137,6 +138,14 @@ export function AdminPage() {
   const [remindingNow, setRemindingNow] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
 
+  // Рекапы (YouTube)
+  const [semiRecapUrl, setSemiRecapUrl] = useState("");
+  const [finalRecapUrl, setFinalRecapUrl] = useState("");
+  const [recapSemiTv, setRecapSemiTv] = useState(true);
+  const [recapSemiJury, setRecapSemiJury] = useState(false);
+  const [recapFinalTv, setRecapFinalTv] = useState(true);
+  const [recapFinalJury, setRecapFinalJury] = useState(true);
+
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -163,6 +172,12 @@ export function AdminPage() {
     setEventStartsInput(isoToLocalInput(st?.event_starts_at));
     setEventTimerLabel(st?.event_timer_label ?? "До начала Полуфинала");
     setReminderAtInput(isoToLocalInput(st?.reminder_at));
+    setSemiRecapUrl(st?.semi_recap_url ?? "");
+    setFinalRecapUrl(st?.final_recap_url ?? "");
+    setRecapSemiTv(st?.recap_semi_tv !== false);
+    setRecapSemiJury(st?.recap_semi_jury === true);
+    setRecapFinalTv(st?.recap_final_tv !== false);
+    setRecapFinalJury(st?.recap_final_jury !== false);
 
     setProfiles((pRes.data as UserProfile[]) ?? []);
     setWhitelist((jwRes.data as JuryWhitelistEntry[]) ?? []);
@@ -278,6 +293,20 @@ export function AdminPage() {
         ...(reminderChanged ? { reminder_sent_at: null } : {}),
       },
       "Таймеры и расписание напоминания сохранены!",
+    );
+  }
+
+  async function saveRecapSettings() {
+    await patchSettings(
+      {
+        semi_recap_url: semiRecapUrl.trim() || null,
+        final_recap_url: finalRecapUrl.trim() || null,
+        recap_semi_tv: recapSemiTv,
+        recap_semi_jury: recapSemiJury,
+        recap_final_tv: recapFinalTv,
+        recap_final_jury: recapFinalJury,
+      },
+      "Настройки рекапа (YouTube) сохранены!",
     );
   }
 
@@ -765,6 +794,90 @@ export function AdminPage() {
             {remindingNow ? "Отправка…" : "Напомнить жюри прямо сейчас"}
           </button>
         </div>
+      </section>
+
+      {/* 1.7 Обязательный рекап (YouTube) перед голосованием */}
+      <section className="glass space-y-4 rounded-2xl p-5">
+        <div className="flex items-center gap-2">
+          <Youtube className="size-5 text-primary" />
+          <h2 className="text-base">Обязательный рекап (YouTube) перед голосованием</h2>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Пользователи не смогут перемотать или ускорить видео. После просмотра до конца в базе
+          сохранится отметка, и при перезаходе смотреть заново не придётся. У вас (админа) всегда
+          есть кнопка «Пропустить». Оставьте поле пустым, чтобы отключить рекап для этапа.
+        </p>
+
+        <div className="space-y-3">
+          <div className="space-y-2 rounded-xl border border-border bg-background/60 p-3.5">
+            <p className="text-xs font-bold">Полуфинал — общая ссылка YouTube</p>
+            <input
+              value={semiRecapUrl}
+              onChange={(e) => setSemiRecapUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=... (или пусто)"
+              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            />
+            <div className="flex flex-wrap gap-4 pt-1 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={recapSemiTv}
+                  onChange={(e) => setRecapSemiTv(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                <span>Требовать для Телеголосования</span>
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={recapSemiJury}
+                  onChange={(e) => setRecapSemiJury(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                <span>Требовать для Жюри</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-border bg-background/60 p-3.5">
+            <p className="text-xs font-bold">Финал — общая ссылка YouTube</p>
+            <input
+              value={finalRecapUrl}
+              onChange={(e) => setFinalRecapUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=... (или пусто)"
+              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            />
+            <div className="flex flex-wrap gap-4 pt-1 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={recapFinalTv}
+                  onChange={(e) => setRecapFinalTv(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                <span>Требовать для Телеголосования</span>
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={recapFinalJury}
+                  onChange={(e) => setRecapFinalJury(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                <span>Требовать для Жюри</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void saveRecapSettings()}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90"
+        >
+          <Save className="size-3.5" />
+          Сохранить настройки рекапа
+        </button>
       </section>
 
       {/* 2. Белый список жюри */}
