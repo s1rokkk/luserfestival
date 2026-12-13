@@ -265,11 +265,11 @@ export function QualifiersBroadcastPage() {
           setOverlayPhase("enter");
         }, 700);
         const tShow = window.setTimeout(() => setOverlayPhase("show"), 760);
-        const tExit = window.setTimeout(() => setOverlayPhase("exit"), 5900);
+        const tExit = window.setTimeout(() => setOverlayPhase("exit"), 10760);
         const tEnd = window.setTimeout(() => {
           setOverlayPhase("idle");
           setOverlayCountry(null);
-        }, 6550);
+        }, 11410);
         timerRef.current.push(tStart, tShow, tExit, tEnd);
       }
       return;
@@ -279,7 +279,7 @@ export function QualifiersBroadcastPage() {
     setOverlayPhase("enter");
     setLandedId(target.id);
 
-    const holdDuration = hasVideo ? 5200 : 2800;
+    const holdDuration = hasVideo ? 10000 : 2800;
 
     const t1 = window.setTimeout(() => setOverlayPhase("show"), 60);
     const t2 = window.setTimeout(() => setOverlayPhase("exit"), holdDuration);
