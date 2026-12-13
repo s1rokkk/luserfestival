@@ -145,13 +145,15 @@ export function TelevotePage() {
       </div>
 
       <ul className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-        {countries.map((c) => {
+        {countries.map((c, idx) => {
           const amount = ballot[c.id] ?? 0;
           const disableAdd = !votingOpen || used >= TOTAL_VOTES;
+          const staggerMs = Math.min(idx, 12) * 35;
           return (
             <li
               key={c.id}
-              className={`glass animate-rise flex flex-col overflow-hidden rounded-2xl transition-all ${
+              style={{ "--stagger": `${staggerMs}ms` } as React.CSSProperties}
+              className={`glass animate-rise motion-card motion-list-item flex flex-col overflow-hidden rounded-2xl ${
                 amount > 0 ? "ring-2 ring-primary" : ""
               }`}
             >

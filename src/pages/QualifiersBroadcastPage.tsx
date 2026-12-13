@@ -88,8 +88,8 @@ function CountryPill({
         paddingRight: `${Math.round(barHeight * 0.34)}px`,
         gap: `${Math.round(barHeight * 0.24)}px`,
       }}
-      className={`relative flex w-full max-w-[260px] shrink-0 items-center overflow-hidden bg-white shadow-[0_6px_20px_rgba(0,0,0,0.28)] ring-1 ring-black/10 transition-all duration-700 ease-out ${
-        dimmed ? "opacity-40 grayscale-[35%]" : "opacity-100"
+      className={`relative flex w-full max-w-[260px] shrink-0 items-center overflow-hidden bg-white shadow-md ring-1 ring-black/10 transition-transform duration-500 ease-out will-change-transform ${
+        dimmed ? "opacity-40" : "opacity-100"
       } ${slidingOut ? "translate-x-20 opacity-0 scale-105" : "translate-x-0"} ${
         justLanded ? "esc-pill-enter" : ""
       }`}
@@ -130,7 +130,7 @@ function EmptyQualifierSlot({
         paddingLeft: `${Math.round(barHeight * 0.35)}px`,
         paddingRight: `${Math.round(barHeight * 0.35)}px`,
       }}
-      className="flex w-full max-w-[260px] shrink-0 items-center justify-between border border-white/15 bg-white/[0.06] backdrop-blur-sm transition-all duration-500"
+      className="flex w-full max-w-[260px] shrink-0 items-center justify-between border border-white/15 bg-white/[0.08] transition-opacity duration-300"
     >
       <span
         style={{ fontSize: `${numSize}px` }}
@@ -362,47 +362,37 @@ export function QualifiersBroadcastPage() {
         soundUnlocked ? "cursor-none" : "cursor-pointer"
       }`}
     >
-      {/* Встроенные ключевые кадры в стиле ТВ-эфира Евровидения */}
+      {/* Облегчённые GPU-анимации (60 FPS без тяжёлого размытия) */}
       <style>{`
         @keyframes escSweep {
-          0% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+          0% { transform: translate3d(-140%, 0, 0) skewX(-20deg); opacity: 0; }
           25% { opacity: 0.7; }
-          100% { transform: translateX(220%) skewX(-20deg); opacity: 0; }
+          100% { transform: translate3d(220%, 0, 0) skewX(-20deg); opacity: 0; }
         }
         @keyframes escPillIn {
-          0% { transform: translateX(36px) scale(0.96); opacity: 0; }
-          100% { transform: translateX(0) scale(1); opacity: 1; }
-        }
-        @keyframes escBeam {
-          0%, 100% { transform: rotate(-12deg) translateY(0px); opacity: 0.22; }
-          50% { transform: rotate(-6deg) translateY(-12px); opacity: 0.36; }
-        }
-        @keyframes escBeamRight {
-          0%, 100% { transform: rotate(12deg) translateY(0px); opacity: 0.2; }
-          50% { transform: rotate(6deg) translateY(-10px); opacity: 0.34; }
+          0% { transform: translate3d(36px, 0, 0) scale(0.96); opacity: 0; }
+          100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
         }
         .esc-glint {
           background: linear-gradient(90deg, transparent, rgba(255,255,255,0.75), transparent);
-          animation: escSweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          animation: escSweep 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          will-change: transform, opacity;
         }
         .esc-pill-enter {
-          animation: escPillIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
-        }
-        .esc-beam-left {
-          animation: escBeam 9s ease-in-out infinite;
-        }
-        .esc-beam-right {
-          animation: escBeamRight 11s ease-in-out infinite;
+          animation: escPillIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+          will-change: transform, opacity;
         }
       `}</style>
 
-      {/* Атмосферные сценические лучи Евровидения */}
+      {/* Статичная сценическая подсветка (без размытия для стабильных 60 FPS) */}
       {!bgImageUrl ? (
-        <>
-          <div className="esc-beam-left pointer-events-none absolute -top-1/3 left-[10%] h-[130%] w-[36%] bg-gradient-to-b from-fuchsia-500/30 via-purple-500/10 to-transparent blur-3xl" />
-          <div className="esc-beam-right pointer-events-none absolute -top-1/3 right-[10%] h-[130%] w-[36%] bg-gradient-to-b from-cyan-400/25 via-indigo-500/10 to-transparent blur-3xl" />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(255,255,255,0.08),transparent_55%)]" />
-        </>
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 45% 60% at 22% 0%, rgba(217,70,239,0.22), transparent 70%), radial-gradient(ellipse 45% 60% at 78% 0%, rgba(34,211,238,0.18), transparent 70%), radial-gradient(circle at 50% 0%, rgba(255,255,255,0.06), transparent 55%)",
+          }}
+        />
       ) : (
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-black/50" />
       )}
@@ -425,7 +415,7 @@ export function QualifiersBroadcastPage() {
           </div>
 
           {/* Индикатор прогресса финалистов (точки + счётчик) */}
-          <div className="flex items-center gap-3 rounded-full border border-white/20 bg-black/35 px-4 py-1.5 backdrop-blur-md">
+          <div className="flex items-center gap-3 rounded-full border border-white/20 bg-black/55 px-4 py-1.5">
             <div className="hidden items-center gap-1.5 sm:flex">
               {Array.from({ length: Math.min(quota, 15) }).map((_, i) => (
                 <span
@@ -513,7 +503,7 @@ export function QualifiersBroadcastPage() {
 
       {/* Ненавязчивая подсказка до первого клика (чтобы браузер разрешил звук видео) */}
       {!soundUnlocked && (
-        <div className="fixed right-5 bottom-4 z-40 rounded-full border border-white/25 bg-black/55 px-3.5 py-1.5 text-[11px] font-medium text-white/80 backdrop-blur-md">
+        <div className="fixed right-5 bottom-4 z-40 rounded-full border border-white/25 bg-black/70 px-3.5 py-1.5 text-[11px] font-medium text-white/85">
           Кликните в любом месте экрана, чтобы включить звук видео и скрыть курсор
         </div>
       )}
@@ -550,7 +540,7 @@ export function QualifiersBroadcastPage() {
                   : "translate-y-14 scale-95 opacity-0"
             }`}
           >
-            <div className="mb-3 flex items-center gap-2.5 rounded-full border border-white/30 bg-black/60 px-5 py-1.5 text-xs font-extrabold tracking-[0.26em] text-white uppercase shadow-xl backdrop-blur-md">
+            <div className="mb-3 flex items-center gap-2.5 rounded-full border border-white/30 bg-black/75 px-5 py-1.5 text-xs font-extrabold tracking-[0.26em] text-white uppercase shadow-lg">
               <span className="text-fuchsia-400">♥</span>
               <span>QUALIFIED FOR THE GRAND FINAL</span>
               <span className="text-white/50">·</span>
