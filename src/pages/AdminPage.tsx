@@ -599,7 +599,7 @@ export function AdminPage() {
           checked={settings?.voting_open ?? true}
           onChange={(v) => void patchSettings({ voting_open: v })}
           label="Телеголосование открыто"
-          hint="Вкл/выкл приём голосов зрителей (5 баллов на 3 страны; члены жюри тоже могут голосовать добровольно)."
+          hint="Вкл/выкл приём голосов зрителей (6 баллов на 4 и более стран; члены жюри тоже могут голосовать добровольно)."
         />
         <ToggleSwitch
           checked={settings?.jury_voting_open ?? true}

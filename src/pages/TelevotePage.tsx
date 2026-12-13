@@ -3,8 +3,8 @@ import { Lock, Minus, Plus } from "lucide-react";
 import { supabase, type AppSettings, type Country } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 
-const TOTAL_VOTES = 5;
-const MAX_COUNTRIES = 3;
+const TOTAL_VOTES = 6;
+const MIN_COUNTRIES = 4;
 
 export function TelevotePage() {
   const { user } = useAuth();
@@ -56,7 +56,7 @@ export function TelevotePage() {
   const selected = useMemo(() => Object.values(ballot).filter((n) => n > 0).length, [ballot]);
   const votingOpen = settings?.voting_open !== false;
   const stageLabel = settings?.stage === "final" ? "Финал" : "Полуфинал";
-  const canSubmit = used === TOTAL_VOTES && selected === MAX_COUNTRIES && votingOpen;
+  const canSubmit = used === TOTAL_VOTES && selected >= MIN_COUNTRIES && votingOpen;
 
   function change(id: string, delta: number) {
     setMessage(null);
@@ -70,7 +70,6 @@ export function TelevotePage() {
         return next;
       }
       const others = Object.entries(next).filter(([k]) => k !== id);
-      if (current === 0 && others.length >= MAX_COUNTRIES) return prev;
       const totalOthers = others.reduce((s, [, n]) => s + n, 0);
       if (totalOthers + value > TOTAL_VOTES) return prev;
       next[id] = value;
@@ -120,7 +119,7 @@ export function TelevotePage() {
         </span>
       </div>
       <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-        У вас 5 баллов. Распределите их ровно между 3 разными странами — итоговый банк телеголосования делится по странам (50 баллов от каждой страны).
+        У вас 6 баллов. Распределите их между 4 или более разными странами — итоговый банк телеголосования делится по странам (50 баллов от каждой страны).
       </p>
 
       {!votingOpen && (
@@ -140,7 +139,7 @@ export function TelevotePage() {
         <span>
           Стран выбрано:{" "}
           <strong className="font-bold">
-            {selected} / {MAX_COUNTRIES}
+            {selected} (мин. {MIN_COUNTRIES})
           </strong>
         </span>
       </div>
@@ -239,11 +238,10 @@ export function TelevotePage() {
         </button>
         {!canSubmit && votingOpen && (
           <p className="text-xs text-muted-foreground">
-            Распределите все 5 баллов ровно между 3 странами.
+            Распределите все 6 баллов между 4 и более странами.
           </p>
         )}
       </div>
     </div>
   );
 }
-
