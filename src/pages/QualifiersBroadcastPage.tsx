@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase, type BroadcastState, type Country } from "@/lib/supabase";
 
 const DEFAULT_STATE: BroadcastState = {
@@ -275,7 +275,7 @@ export function QualifiersBroadcastPage() {
 
   const countryMap = useMemo(() => new Map(countries.map((c) => [c.id, c])), [countries]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!state.trigger_nonce || state.trigger_nonce === lastNonceRef.current) return;
     lastNonceRef.current = state.trigger_nonce;
     clearTimers();
@@ -311,23 +311,23 @@ export function QualifiersBroadcastPage() {
       setHoldingSpaceId(target.id);
       setHiddenRightId(target.id);
 
-      // Шаг 1.5 (120 мс): освобождаем ячейку — остальные страны плавно сдвигаются без пустых дыр
+      // Шаг 1.5 (100 мс): освобождаем ячейку — остальные страны плавно сдвигаются без пустых дыр
       const tCollapseGrid = window.setTimeout(() => {
         setHoldingSpaceId(null);
-      }, 120);
+      }, 100);
 
-      // Шаг 2 (380–960 мс): на месте страны в правом столбце пробегает вправо скруглённый прямоугольник #2b2b2b и пропадает
+      // Шаг 2 (440–1020 мс): после полного исчезновения плашки запускаем пробег #2b2b2b в правом слоте
       const tStartSweep = window.setTimeout(() => {
         setExitingLeftId(null);
         setSweepingSlotIndex(slotIndex);
-      }, 380);
+      }, 440);
 
       // Шаг 3 (940–1600 мс): прямоугольник пропадает, и плавно снизу вверх появляется страна
       const tAppearCountry = window.setTimeout(() => {
         setSweepingSlotIndex(null);
         setHiddenRightId(null);
         setEnteringRightId(target.id);
-      }, 940);
+      }, 1000);
 
       timerRef.current.push(tCollapseGrid, tStartSweep, tAppearCountry);
 
@@ -575,7 +575,7 @@ export function QualifiersBroadcastPage() {
           will-change: transform;
         }
         .esc-pill-exit-down {
-          animation: escPillExitDown 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+          animation: escPillExitDown 0.38s cubic-bezier(0.4, 0, 0.2, 1) forwards;
           will-change: transform, opacity;
         }
         .esc-pill-enter-up {
@@ -647,27 +647,28 @@ export function QualifiersBroadcastPage() {
 
             return (
               <div className="grid size-full grid-cols-[1fr_24%] gap-6 px-8 py-5">
-                {/* ЛЕВАЯ ЧАСТЬ: окно хромакея для ведущих + плавно сжимающаяся сетка белых плашек */}
-                <div className="flex min-h-0 flex-col gap-3">
-                  {/* Окно хромакея строго 16:9: чистая маджента #FF00FF (не встречается ни на одном флаге мира) */}
+                {/* ЛЕВАЯ ЧАСТЬ: единая ширина для окна хромакея (16:9) и 4 плашек под ним */}
+                <div
+                  style={{ containerType: "size" }}
+                  className="flex min-h-0 items-center justify-center"
+                >
                   <div
-                    style={{ containerType: "size" }}
-                    className="flex min-h-0 w-full flex-1 items-center justify-center"
+                    style={{
+                      width: `min(100cqw, calc((100cqh - ${gridContainerH + 12}px) * 16 / 9))`,
+                    }}
+                    className="flex flex-col gap-3"
                   >
+                    {/* Окно хромакея строго 16:9: чистая маджента #FF00FF (не встречается ни на одном флаге мира) */}
                     <div
-                      style={{
-                        backgroundColor: "#FF00FF",
-                        width: "min(100cqw, calc(100cqh * 16 / 9))",
-                        height: "min(100cqh, calc(100cqw * 9 / 16))",
-                      }}
+                      style={{ backgroundColor: "#FF00FF" }}
+                      className="aspect-video w-full shrink-0"
                     />
-                  </div>
 
-                  {/* Общий список стран внизу: единый белый стиль + плавное движение без пустых дыр */}
-                  <div
-                    style={{ height: `${gridContainerH}px` }}
-                    className="relative w-full shrink-0 overflow-visible"
-                  >
+                    {/* Общий список стран внизу: ровно в ширину хромакея + плавное движение без дыр */}
+                    <div
+                      style={{ height: `${gridContainerH}px` }}
+                      className="relative w-full shrink-0 overflow-visible"
+                    >
                     {leftItems.map(({ country, yIndex, isExiting }) => {
                       const col = yIndex % gridCols;
                       const row = Math.floor(yIndex / gridCols);
@@ -693,6 +694,7 @@ export function QualifiersBroadcastPage() {
                         </div>
                       );
                     })}
+                    </div>
                   </div>
                 </div>
 
