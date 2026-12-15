@@ -80,6 +80,7 @@ function CountryPill({
   dimmed = false,
   exitVariant = null,
   enterVariant = null,
+  fullWidth = false,
 }: {
   country: Country;
   barHeight: number;
@@ -87,6 +88,7 @@ function CountryPill({
   dimmed?: boolean;
   exitVariant?: "left" | "down" | null;
   enterVariant?: "right" | "up" | null;
+  fullWidth?: boolean;
 }) {
   const radius = barHeight / 4; // строго 1/4 от высоты плашки
   const fontSize = (barHeight * 3) / 5; // строго 3/5 от высоты плашки
@@ -114,7 +116,9 @@ function CountryPill({
         paddingRight: `${Math.round(barHeight * 0.34)}px`,
         gap: `${Math.round(barHeight * 0.24)}px`,
       }}
-      className={`relative flex w-full max-w-[260px] shrink-0 items-center overflow-hidden bg-white shadow-md ring-1 ring-black/10 transition-opacity duration-500 will-change-transform ${
+      className={`relative flex w-full ${
+        fullWidth ? "" : "max-w-[260px]"
+      } shrink-0 items-center overflow-hidden bg-white shadow-md ring-1 ring-black/10 transition-opacity duration-500 will-change-transform ${
         dimmed ? "opacity-40" : "opacity-100"
       } ${exitClass} ${enterClass}`}
     >
@@ -173,11 +177,14 @@ export function QualifiersBroadcastPage() {
   const [overlayNumber, setOverlayNumber] = useState<number>(1);
 
   // Пошаговая GPU-анимация:
-  // Режим "slide-out" (влево -> справа) или "spotlight" (вниз -> снизу вверх)
+  // "slide-out" -> влево / справа
+  // "spotlight" -> вниз / снизу вверх
+  // "envelope"  -> ТВ-сетка Евровидения с хромакеем #FF00FF + пробег #2b2b2b в правом слоте + появление снизу вверх
   const [exitingLeftId, setExitingLeftId] = useState<string | null>(null);
   const [holdingSpaceId, setHoldingSpaceId] = useState<string | null>(null);
   const [hiddenRightId, setHiddenRightId] = useState<string | null>(null);
   const [enteringRightId, setEnteringRightId] = useState<string | null>(null);
+  const [sweepingSlotIndex, setSweepingSlotIndex] = useState<number | null>(null);
 
   const [soundUnlocked, setSoundUnlocked] = useState<boolean>(false);
   const lastNonceRef = useRef<number>(0);
@@ -281,28 +288,89 @@ export function QualifiersBroadcastPage() {
       setHoldingSpaceId(null);
       setHiddenRightId(null);
       setEnteringRightId(null);
+      setSweepingSlotIndex(null);
       return;
     }
 
-    const idx = (state.revealed_ids ?? []).indexOf(target.id);
-    setOverlayNumber(idx >= 0 ? idx + 1 : (state.revealed_ids ?? []).length);
+    const revealedIdx = (state.revealed_ids ?? []).indexOf(target.id);
+    const slotIndex =
+      revealedIdx >= 0 ? revealedIdx : Math.max(0, (state.revealed_ids ?? []).length - 1);
+    setOverlayNumber(slotIndex + 1);
 
     const hasVideo = Boolean(state.show_video && target.video_url);
 
-    // Шаг 1 (0 мс): плашка начинает уходить из левого столбца (влево или вниз)
+    // 3-й режим: ТВ-сетка Евровидения с хромакеем (#FF00FF) + пробег #2b2b2b в правом слоте
+    if (state.animation_mode === "envelope") {
+      setOverlayPhase("idle");
+      setOverlayCountry(null);
+      setEnteringRightId(null);
+      setSweepingSlotIndex(null);
+
+      // Шаг 1 (0–420 мс): страна плавно пропадает в нижней сетке, в правом столбце пока скрыта
+      setExitingLeftId(target.id);
+      setHiddenRightId(target.id);
+
+      // Шаг 2 (360–960 мс): на месте страны в правом столбце пробегает вправо скруглённый прямоугольник #2b2b2b и пропадает
+      const tStartSweep = window.setTimeout(() => {
+        setExitingLeftId(null);
+        setSweepingSlotIndex(slotIndex);
+      }, 360);
+
+      // Шаг 3 (940–1600 мс): прямоугольник пропадает, и плавно снизу вверх появляется страна
+      const tAppearCountry = window.setTimeout(() => {
+        setSweepingSlotIndex(null);
+        setHiddenRightId(null);
+        setEnteringRightId(target.id);
+      }, 940);
+
+      timerRef.current.push(tStartSweep, tAppearCountry);
+
+      if (!hasVideo) {
+        const tDone = window.setTimeout(() => {
+          setEnteringRightId(null);
+        }, 2100);
+        timerRef.current.push(tDone);
+        return;
+      }
+
+      // Шаг 4 (с 1720 мс): запускается 10-секундный видео-отрывок
+      const holdDuration = 10000;
+      const tOverlayStart = window.setTimeout(() => {
+        setOverlayCountry(target);
+        setOverlayPhase("enter");
+      }, 1720);
+
+      const tOverlayShow = window.setTimeout(() => {
+        setOverlayPhase("show");
+      }, 1780);
+
+      const tOverlayExit = window.setTimeout(() => {
+        setOverlayPhase("exit");
+      }, 1780 + holdDuration);
+
+      const tOverlayEnd = window.setTimeout(() => {
+        setOverlayPhase("idle");
+        setOverlayCountry(null);
+        setEnteringRightId(null);
+      }, 1780 + holdDuration + 600);
+
+      timerRef.current.push(tOverlayStart, tOverlayShow, tOverlayExit, tOverlayEnd);
+      return;
+    }
+
+    // Режимы 1 и 2 ("slide-out" и "spotlight")
     setOverlayPhase("idle");
     setOverlayCountry(null);
     setEnteringRightId(null);
+    setSweepingSlotIndex(null);
     setExitingLeftId(target.id);
     setHoldingSpaceId(target.id);
     setHiddenRightId(target.id);
 
-    // Шаг 1.5 (140 мс): освобождаем слот — все нижние страны очень плавно плывут вверх (680 мс)
     const tCollapseSpace = window.setTimeout(() => {
       setHoldingSpaceId(null);
     }, 140);
 
-    // Шаг 2 (560 мс): плашка ушла из левого -> появляется в правом (справа или снизу вверх)
     const tAppearRight = window.setTimeout(() => {
       setExitingLeftId(null);
       setHiddenRightId(null);
@@ -310,9 +378,6 @@ export function QualifiersBroadcastPage() {
     }, 560);
 
     timerRef.current.push(tCollapseSpace, tAppearRight);
-
-    // Шаг 3 (с 1280 мс): после того как плашка встала в правый столбец, запускается отрывок
-    const holdDuration = hasVideo ? 10000 : 2800;
 
     if (!hasVideo) {
       const tDone = window.setTimeout(() => {
@@ -322,6 +387,7 @@ export function QualifiersBroadcastPage() {
       return;
     }
 
+    const holdDuration = 10000;
     const tOverlayStart = window.setTimeout(() => {
       setOverlayCountry(target);
       setOverlayPhase("enter");
@@ -421,7 +487,7 @@ export function QualifiersBroadcastPage() {
     [state.revealed_ids, hiddenRightId, countryMap],
   );
 
-  // Левый столбик с сохранением порядка DOM и вычислением плавных Y-позиций
+  // Левый столбик (для режимов 1 и 2)
   const leftItems = useMemo(() => {
     const visible = countries.filter((c) => !revealedSet.has(c.id) || c.id === exitingLeftId);
     let slot = 0;
@@ -446,9 +512,7 @@ export function QualifiersBroadcastPage() {
   const bgIsVideo = isVideoUrl(bgMediaUrl);
   const emptySlotsCount = Math.max(0, quota - revealedCountries.length);
 
-  // Два режима анимации:
-  // "slide-out" -> влево за экран / прилёт справа
-  // "spotlight" (и любые старые значения) -> пропадает вниз / появляется снизу вверх
+  const isEurovisionGridMode = state.animation_mode === "envelope";
   const isHorizontalMode = state.animation_mode === "slide-out";
   const activeExitVariant = isHorizontalMode ? "left" : "down";
   const activeEnterVariant = isHorizontalMode ? "right" : "up";
@@ -483,8 +547,13 @@ export function QualifiersBroadcastPage() {
           100% { transform: translate3d(0, 72px, 0) scale(0.95); opacity: 0; }
         }
         @keyframes escPillEnterUp {
-          0% { transform: translate3d(0, 84px, 0) scale(0.96); opacity: 0; }
+          0% { transform: translate3d(0, 44px, 0) scale(0.96); opacity: 0; }
           100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+        }
+        @keyframes escGraySweepRight {
+          0% { transform: translate3d(-105%, 0, 0); opacity: 0.95; }
+          35% { transform: translate3d(0%, 0, 0); opacity: 1; }
+          100% { transform: translate3d(110%, 0, 0); opacity: 0; }
         }
         .esc-glint {
           background: linear-gradient(90deg, transparent, rgba(255,255,255,0.75), transparent);
@@ -504,7 +573,11 @@ export function QualifiersBroadcastPage() {
           will-change: transform, opacity;
         }
         .esc-pill-enter-up {
-          animation: escPillEnterUp 0.64s cubic-bezier(0.16, 1, 0.3, 1) both;
+          animation: escPillEnterUp 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
+          will-change: transform, opacity;
+        }
+        .esc-gray-sweep {
+          animation: escGraySweepRight 0.58s cubic-bezier(0.4, 0, 0.2, 1) forwards;
           will-change: transform, opacity;
         }
         .esc-left-slot {
@@ -553,107 +626,219 @@ export function QualifiersBroadcastPage() {
           width: "min(100vw, calc(100vh * 16 / 9))",
           height: "min(100vh, calc(100vw * 9 / 16))",
         }}
-        className="relative z-10 flex flex-col px-10 py-6"
+        className="relative z-10 flex flex-col"
       >
-        {/* Закреплённая верхняя ТВ-шапка */}
-        <div className="flex shrink-0 items-center justify-between pb-4">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex size-2.5 rounded-full bg-fuchsia-400 shadow-[0_0_12px_rgba(232,121,249,0.9)]" />
-            <div className="text-xs font-bold tracking-[0.3em] text-white/95 uppercase drop-shadow">
-              LUSERFESTIVAL · QUALIFIERS
-            </div>
-          </div>
-
-          {/* Индикатор прогресса финалистов (точки + счётчик) */}
-          <div className="flex items-center gap-3 rounded-full border border-white/20 bg-black/55 px-4 py-1.5">
-            <div className="hidden items-center gap-1.5 sm:flex">
-              {Array.from({ length: Math.min(quota, 15) }).map((_, i) => (
-                <span
-                  key={i}
-                  className={`h-1.5 rounded-full transition-all duration-500 ${
-                    i < revealedCountries.length
-                      ? "w-4 bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)]"
-                      : "w-1.5 bg-white/25"
-                  }`}
-                />
-              ))}
-            </div>
-            <span className="text-xs font-extrabold tracking-widest text-white tabular-nums">
-              {revealedCountries.length} / {quota}
-            </span>
-          </div>
-        </div>
-
-        {/* Закреплённые заголовки колонок с тонкой эфирной линией */}
-        <div className="grid shrink-0 grid-cols-2 gap-10 pb-3">
-          <div className="flex flex-col items-start gap-1.5">
-            <p
-              className={`text-sm font-extrabold tracking-[0.24em] uppercase drop-shadow transition-colors duration-500 ${
-                isComplete ? "text-white/65" : "text-white"
-              }`}
-            >
-              {isComplete ? "Not Qualified" : "Semi-Finalists"}
-            </p>
-            <div className="h-[2px] w-24 bg-gradient-to-r from-white/70 to-transparent" />
-          </div>
-
-          <div className="flex flex-col items-end gap-1.5">
-            <p className="text-right text-sm font-extrabold tracking-[0.24em] text-white uppercase drop-shadow">
-              Qualified for the Final
-            </p>
-            <div className="h-[2px] w-28 bg-gradient-to-l from-white/80 to-transparent" />
-          </div>
-        </div>
-
-        {/* Основная область: 1 столбик слева (с очень плавным GPU-сдвигом вверх), 1 столбик справа */}
-        <div className="grid min-h-0 flex-1 grid-cols-2 gap-10">
-          {/* ЛЕВАЯ КОЛОНКА (абсолютные GPU-слоты для плавного подъёма нижних стран) */}
-          <div className="relative min-h-0 overflow-visible">
-            {leftItems.map(({ country, yIndex, isExiting }) => (
+        {isEurovisionGridMode ? (
+          /* === 3-Й РЕЖИМ: ЭКРАН ЕВРОВИДЕНИЯ (ХРОМАКЕЙ #FF00FF + СЕТКА СНИЗУ + ПРАВЫЙ СТОЛБЕЦ) === */
+          <div className="grid size-full grid-cols-[1fr_27%] gap-6 px-8 py-6">
+            {/* ЛЕВАЯ ЧАСТЬ: окно хромакея для ведущих + общая сетка стран снизу */}
+            <div className="flex min-h-0 flex-col gap-3">
+              {/* Окно хромакея: чистая маджента #FF00FF (не встречается ни на одном флаге мира) */}
               <div
-                key={country.id}
-                style={{
-                  transform: `translate3d(0, ${yIndex * rowStep}px, 0)`,
-                  zIndex: isExiting ? (isHorizontalMode ? 20 : 5) : 10,
-                }}
-                className="esc-left-slot absolute top-0 left-0 w-full"
-              >
-                <CountryPill
-                  country={country}
-                  barHeight={barHeight}
-                  textCase={state.text_case}
-                  dimmed={isComplete}
-                  exitVariant={isExiting ? activeExitVariant : null}
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* ПРАВАЯ КОЛОНКА (1 столбик: прошедшие + пустые номерные слоты Евровидения) */}
-          <div
-            style={{ gap: `${gapPx}px` }}
-            className="flex min-h-0 flex-col items-end overflow-visible"
-          >
-            {revealedCountries.map((c) => (
-              <div key={c.id} className="flex w-full shrink-0 justify-end">
-                <CountryPill
-                  country={c}
-                  barHeight={barHeight}
-                  textCase={state.text_case}
-                  enterVariant={enteringRightId === c.id ? activeEnterVariant : null}
-                />
-              </div>
-            ))}
-
-            {Array.from({ length: emptySlotsCount }).map((_, idx) => (
-              <EmptyQualifierSlot
-                key={`slot-${revealedCountries.length + idx}`}
-                index={revealedCountries.length + idx}
-                barHeight={barHeight}
+                style={{ backgroundColor: "#FF00FF" }}
+                className="min-h-0 w-full flex-1"
               />
-            ))}
+
+              {/* Общий список стран внизу (4 колонки, как на Евровидении) */}
+              <div className="grid shrink-0 grid-cols-4 gap-2">
+                {countries.map((c) => {
+                  const isRevealed = revealedSet.has(c.id);
+                  const isExitingNow = exitingLeftId === c.id;
+                  const hidden = isRevealed && !isExitingNow;
+
+                  return (
+                    <div
+                      key={c.id}
+                      style={{ height: "34px" }}
+                      className={`flex items-center overflow-hidden rounded-[4px] border border-white/15 bg-[#290b4a]/90 transition-all duration-300 will-change-transform ${
+                        hidden
+                          ? "pointer-events-none opacity-0"
+                          : isExitingNow
+                            ? "scale-95 opacity-0"
+                            : isComplete
+                              ? "opacity-45"
+                              : "opacity-100"
+                      }`}
+                    >
+                      {c.flag_image_url ? (
+                        <img
+                          src={c.flag_image_url}
+                          alt={c.name}
+                          style={{ width: "51px", height: "34px" }}
+                          className="shrink-0 object-cover"
+                        />
+                      ) : (
+                        <div
+                          style={{ width: "51px", height: "34px" }}
+                          className="flex shrink-0 items-center justify-center bg-black/25 text-lg"
+                        >
+                          {c.flag || "🏳️"}
+                        </div>
+                      )}
+                      <span className="truncate px-2.5 text-[13px] font-extrabold tracking-wide text-white">
+                        {formatCountryName(c.name, state.text_case)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* ПРАВАЯ ЧАСТЬ: заголовок + слоты финалистов */}
+            <div className="flex min-h-0 flex-col justify-between pb-1">
+              <div className="flex shrink-0 flex-col items-center justify-center py-5 text-center">
+                <h2 className="text-[22px] leading-[1.12] font-extrabold tracking-[0.06em] text-[#f4d6a8] uppercase drop-shadow">
+                  QUALIFIED
+                  <br />
+                  FOR THE
+                  <br />
+                  GRAND FINAL
+                </h2>
+              </div>
+
+              <div className="flex min-h-0 flex-1 flex-col justify-end gap-2">
+                {Array.from({ length: quota }).map((_, slotIdx) => {
+                  const country = revealedCountries[slotIdx] ?? null;
+                  const isSweeping = sweepingSlotIndex === slotIdx;
+                  const isEntering = Boolean(country && enteringRightId === country.id);
+                  const slotRadius = Math.max(6, Math.round(barHeight / 4));
+
+                  return (
+                    <div
+                      key={`esc-slot-${slotIdx}`}
+                      style={{ height: `${barHeight}px`, borderRadius: `${slotRadius}px` }}
+                      className="relative w-full shrink-0 overflow-hidden border border-white/15 bg-gradient-to-r from-[#3a1268]/90 via-[#4c1786]/85 to-[#5e1fa1]/80"
+                    >
+                      {/* Пробегающий вправо скруглённый серый прямоугольник #2b2b2b */}
+                      {isSweeping && (
+                        <div
+                          style={{
+                            backgroundColor: "#2b2b2b",
+                            borderRadius: `${slotRadius}px`,
+                          }}
+                          className="esc-gray-sweep pointer-events-none absolute inset-0 z-20"
+                        />
+                      )}
+
+                      {/* Плашка прошедшей страны (появляется плавно снизу вверх) */}
+                      {country && (
+                        <div className="absolute inset-0 z-10">
+                          <CountryPill
+                            country={country}
+                            barHeight={barHeight}
+                            textCase={state.text_case}
+                            enterVariant={isEntering ? "up" : null}
+                            fullWidth
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-        </div>
+        ) : (
+          /* === РЕЖИМЫ 1 И 2: КЛАССИЧЕСКИЕ 2 СТОЛБЦА === */
+          <div className="flex size-full flex-col px-10 py-6">
+            {/* Закреплённая верхняя ТВ-шапка */}
+            <div className="flex shrink-0 items-center justify-between pb-4">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex size-2.5 rounded-full bg-fuchsia-400 shadow-[0_0_12px_rgba(232,121,249,0.9)]" />
+                <div className="text-xs font-bold tracking-[0.3em] text-white/95 uppercase drop-shadow">
+                  LUSERFESTIVAL · QUALIFIERS
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 rounded-full border border-white/20 bg-black/55 px-4 py-1.5">
+                <div className="hidden items-center gap-1.5 sm:flex">
+                  {Array.from({ length: Math.min(quota, 15) }).map((_, i) => (
+                    <span
+                      key={i}
+                      className={`h-1.5 rounded-full transition-all duration-500 ${
+                        i < revealedCountries.length
+                          ? "w-4 bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)]"
+                          : "w-1.5 bg-white/25"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-xs font-extrabold tracking-widest text-white tabular-nums">
+                  {revealedCountries.length} / {quota}
+                </span>
+              </div>
+            </div>
+
+            {/* Заголовки колонок */}
+            <div className="grid shrink-0 grid-cols-2 gap-10 pb-3">
+              <div className="flex flex-col items-start gap-1.5">
+                <p
+                  className={`text-sm font-extrabold tracking-[0.24em] uppercase drop-shadow transition-colors duration-500 ${
+                    isComplete ? "text-white/65" : "text-white"
+                  }`}
+                >
+                  {isComplete ? "Not Qualified" : "Semi-Finalists"}
+                </p>
+                <div className="h-[2px] w-24 bg-gradient-to-r from-white/70 to-transparent" />
+              </div>
+
+              <div className="flex flex-col items-end gap-1.5">
+                <p className="text-right text-sm font-extrabold tracking-[0.24em] text-white uppercase drop-shadow">
+                  Qualified for the Final
+                </p>
+                <div className="h-[2px] w-28 bg-gradient-to-l from-white/80 to-transparent" />
+              </div>
+            </div>
+
+            {/* Основная область: 1 столбик слева, 1 столбик справа */}
+            <div className="grid min-h-0 flex-1 grid-cols-2 gap-10">
+              <div className="relative min-h-0 overflow-visible">
+                {leftItems.map(({ country, yIndex, isExiting }) => (
+                  <div
+                    key={country.id}
+                    style={{
+                      transform: `translate3d(0, ${yIndex * rowStep}px, 0)`,
+                      zIndex: isExiting ? (isHorizontalMode ? 20 : 5) : 10,
+                    }}
+                    className="esc-left-slot absolute top-0 left-0 w-full"
+                  >
+                    <CountryPill
+                      country={country}
+                      barHeight={barHeight}
+                      textCase={state.text_case}
+                      dimmed={isComplete}
+                      exitVariant={isExiting ? activeExitVariant : null}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div
+                style={{ gap: `${gapPx}px` }}
+                className="flex min-h-0 flex-col items-end overflow-visible"
+              >
+                {revealedCountries.map((c) => (
+                  <div key={c.id} className="flex w-full shrink-0 justify-end">
+                    <CountryPill
+                      country={c}
+                      barHeight={barHeight}
+                      textCase={state.text_case}
+                      enterVariant={enteringRightId === c.id ? activeEnterVariant : null}
+                    />
+                  </div>
+                ))}
+
+                {Array.from({ length: emptySlotsCount }).map((_, idx) => (
+                  <EmptyQualifierSlot
+                    key={`slot-${revealedCountries.length + idx}`}
+                    index={revealedCountries.length + idx}
+                    barHeight={barHeight}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Ненавязчивая подсказка до первого клика (чтобы браузер разрешил звук видео) */}

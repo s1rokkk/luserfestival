@@ -29,6 +29,11 @@ const ANIMATIONS: { id: BroadcastAnimationMode; title: string; desc: string }[] 
     title: "Вниз → Снизу вверх",
     desc: "Плашка плавно пропадает вниз в левом столбце, затем выезжает снизу вверх в правом",
   },
+  {
+    id: "envelope",
+    title: "Евровидение (хромакей + сетка)",
+    desc: "Окно хромакея #FF00FF для ведущих, сетка стран снизу, полоса #2b2b2b и появление в правом столбце",
+  },
 ];
 
 export function QualifiersRemotePage() {
@@ -146,7 +151,11 @@ export function QualifiersRemotePage() {
   }
 
   const activeAnimMode: BroadcastAnimationMode =
-    state.animation_mode === "slide-out" ? "slide-out" : "spotlight";
+    state.animation_mode === "slide-out"
+      ? "slide-out"
+      : state.animation_mode === "envelope"
+        ? "envelope"
+        : "spotlight";
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8 pb-20">
@@ -257,7 +266,7 @@ export function QualifiersRemotePage() {
           <Sparkles className="size-4 text-primary" />
           Анимация и параметры плашек
         </div>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-3">
           {ANIMATIONS.map((a) => (
             <button
               key={a.id}
