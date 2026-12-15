@@ -646,14 +646,22 @@ export function QualifiersBroadcastPage() {
             const rightSlotRadius = rightSlotH / 4;
 
             return (
-              <div className="grid size-full grid-cols-[1fr_21%] gap-6 px-8 py-5">
+              <div className="grid size-full grid-cols-[1fr_24%] gap-6 px-8 py-5">
                 {/* ЛЕВАЯ ЧАСТЬ: окно хромакея для ведущих + плавно сжимающаяся сетка белых плашек */}
                 <div className="flex min-h-0 flex-col gap-3">
-                  {/* Окно хромакея: чистая маджента #FF00FF (не встречается ни на одном флаге мира) */}
+                  {/* Окно хромакея строго 16:9: чистая маджента #FF00FF (не встречается ни на одном флаге мира) */}
                   <div
-                    style={{ backgroundColor: "#FF00FF" }}
-                    className="min-h-0 w-full flex-1"
-                  />
+                    style={{ containerType: "size" }}
+                    className="flex min-h-0 w-full flex-1 items-center justify-center"
+                  >
+                    <div
+                      style={{
+                        backgroundColor: "#FF00FF",
+                        width: "min(100cqw, calc(100cqh * 16 / 9))",
+                        height: "min(100cqh, calc(100cqw * 9 / 16))",
+                      }}
+                    />
+                  </div>
 
                   {/* Общий список стран внизу: единый белый стиль + плавное движение без пустых дыр */}
                   <div
@@ -700,7 +708,7 @@ export function QualifiersBroadcastPage() {
                     </h2>
                   </div>
 
-                  <div className="mx-auto flex min-h-0 w-full max-w-[230px] flex-col justify-start gap-2">
+                  <div className="mx-auto flex min-h-0 w-full max-w-[265px] flex-col justify-start gap-2">
                     {Array.from({ length: quota }).map((_, slotIdx) => {
                       const country = revealedCountries[slotIdx] ?? null;
                       const isSweeping = sweepingSlotIndex === slotIdx;
