@@ -30,7 +30,7 @@ export function SiteHeader() {
 
   return (
     <header className="glass sticky top-0 z-20 rounded-none border-x-0 border-t-0">
-      <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3.5">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3.5">
         <Link to="/" className="shrink-0">
           <LuserfestivalLogo />
         </Link>
@@ -38,6 +38,12 @@ export function SiteHeader() {
         {user ? (
           <nav className="flex flex-1 flex-wrap items-center gap-4">
             <NavLink to="/" end className={navClass}>
+              Главная
+            </NavLink>
+            <NavLink to="/countries" className={navClass}>
+              Страны
+            </NavLink>
+            <NavLink to="/televote" className={navClass}>
               Телеголосование
             </NavLink>
             {isJury && (
