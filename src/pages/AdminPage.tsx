@@ -559,6 +559,19 @@ export function AdminPage() {
           >
             Экран финалистов (ПК)
           </Link>
+          <Link
+            to="/scoreboard-remote"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-bold text-black hover:bg-amber-400"
+          >
+            Пульт финала
+          </Link>
+          <Link
+            to="/scoreboard"
+            target="_blank"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3.5 text-xs font-medium hover:bg-secondary"
+          >
+            Таблица финала (ПК)
+          </Link>
         </div>
       </div>
       {error && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
@@ -593,6 +606,39 @@ export function AdminPage() {
           >
             Этап: Финал (только финалисты)
           </button>
+        </div>
+
+        <div className="grid gap-3 rounded-xl border border-border bg-background/60 p-3 sm:grid-cols-2">
+          <div>
+            <p className="mb-1 text-xs font-medium">Количество полуфиналов (1, 2, 3, 4…)</p>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={(settings as (AppSettings & { semi_finals_count?: number }) | null)?.semi_finals_count ?? 1}
+              onChange={(e) =>
+                void patchSettings({
+                  semi_finals_count: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
+                } as Partial<AppSettings>)
+              }
+              className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs font-bold"
+            />
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-medium">Сколько стран выходят из полуфинала</p>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={(settings as (AppSettings & { qualifiers_per_semi?: number }) | null)?.qualifiers_per_semi ?? 10}
+              onChange={(e) =>
+                void patchSettings({
+                  qualifiers_per_semi: Math.max(1, Math.min(30, Number(e.target.value) || 10)),
+                } as Partial<AppSettings>)
+              }
+              className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs font-bold"
+            />
+          </div>
         </div>
 
         <ToggleSwitch
@@ -1174,6 +1220,30 @@ export function AdminPage() {
                   </p>
                 )}
               </div>
+              <select
+                value={(c as Country & { semi_final_number?: number }).semi_final_number ?? 1}
+                onChange={async (e) => {
+                  await supabase
+                    .from("countries")
+                    .update({ semi_final_number: Number(e.target.value) })
+                    .eq("id", c.id);
+                  await loadAll();
+                }}
+                className="h-7 rounded-lg border border-input bg-background px-1.5 text-[11px]"
+              >
+                {Array.from({
+                  length: Math.max(
+                    1,
+                    (settings as (AppSettings & { semi_finals_count?: number }) | null)
+                      ?.semi_finals_count ?? 1,
+                  ),
+                }).map((_, sIdx) => (
+                  <option key={sIdx + 1} value={sIdx + 1}>
+                    ПФ {sIdx + 1}
+                  </option>
+                ))}
+                <option value={0}>Автофинал</option>
+              </select>
               <button
                 type="button"
                 onClick={async () => {
