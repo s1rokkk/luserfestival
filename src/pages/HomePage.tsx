@@ -29,6 +29,8 @@ export function HomePage() {
   const [news, setNews] = useState<NewsPost[]>([]);
   const [winners, setWinners] = useState<SeasonWinner[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   // Форма добавления новости (для админа)
   const [newsTitle, setNewsTitle] = useState("");
@@ -45,12 +47,26 @@ export function HomePage() {
   const [wPoints, setWPoints] = useState("");
 
   async function loadAll() {
+    setError(null);
     const [nRes, wRes] = await Promise.all([
       supabase.from("news_posts").select("*").order("created_at", { ascending: false }),
       supabase.from("season_winners").select("*").order("created_at", { ascending: false }),
     ]);
-    if (nRes.data) setNews(nRes.data as NewsPost[]);
-    if (wRes.data) setWinners(wRes.data as SeasonWinner[]);
+    if (nRes.error) {
+      setError(`Ошибка загрузки новостей: ${nRes.error.message}`);
+    } else if (nRes.data) {
+      setNews(nRes.data as NewsPost[]);
+    }
+
+    if (wRes.error) {
+      setError((prev) =>
+        prev
+          ? `${prev} · Ошибка загрузки победителей: ${wRes.error.message}`
+          : `Ошибка загрузки победителей: ${wRes.error.message}`,
+      );
+    } else if (wRes.data) {
+      setWinners(wRes.data as SeasonWinner[]);
+    }
     setLoading(false);
   }
 
@@ -61,11 +77,18 @@ export function HomePage() {
   async function addNews(e: React.FormEvent) {
     e.preventDefault();
     if (!newsTitle.trim() || !newsBody.trim()) return;
-    await supabase.from("news_posts").insert({
+    setBusy(true);
+    setError(null);
+    const { error: err } = await supabase.from("news_posts").insert({
       title: newsTitle.trim(),
       body: newsBody.trim(),
       image_url: newsImg.trim() || null,
     });
+    setBusy(false);
+    if (err) {
+      setError(`Не удалось добавить новость: ${err.message}`);
+      return;
+    }
     setNewsTitle("");
     setNewsBody("");
     setNewsImg("");
@@ -74,14 +97,21 @@ export function HomePage() {
 
   async function deleteNews(id: string) {
     if (!confirm("Удалить эту новость?")) return;
-    await supabase.from("news_posts").delete().eq("id", id);
+    setError(null);
+    const { error: err } = await supabase.from("news_posts").delete().eq("id", id);
+    if (err) {
+      setError(`Не удалось удалить новость: ${err.message}`);
+      return;
+    }
     await loadAll();
   }
 
   async function addWinner(e: React.FormEvent) {
     e.preventDefault();
     if (!wSeason.trim() || !wCountry.trim()) return;
-    await supabase.from("season_winners").insert({
+    setBusy(true);
+    setError(null);
+    const { error: err } = await supabase.from("season_winners").insert({
       season_name: wSeason.trim(),
       country_name: wCountry.trim(),
       flag: wFlag.trim() || null,
@@ -90,6 +120,11 @@ export function HomePage() {
       photo_url: wPhoto.trim() || null,
       points: wPoints.trim() ? Number(wPoints) || null : null,
     });
+    setBusy(false);
+    if (err) {
+      setError(`Не удалось добавить победителя: ${err.message}`);
+      return;
+    }
     setWSeason("");
     setWCountry("");
     setWFlag("");
@@ -102,12 +137,23 @@ export function HomePage() {
 
   async function deleteWinner(id: string) {
     if (!confirm("Удалить этого победителя?")) return;
-    await supabase.from("season_winners").delete().eq("id", id);
+    setError(null);
+    const { error: err } = await supabase.from("season_winners").delete().eq("id", id);
+    if (err) {
+      setError(`Не удалось удалить победителя: ${err.message}`);
+      return;
+    }
     await loadAll();
   }
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-12 px-4 py-10 pb-20">
+      {error && (
+        <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+          {error}
+        </div>
+      )}
+
       {/* Приветственный блок и быстрые разделы */}
       <section className="glass rounded-3xl p-6 sm:p-8">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Luserfestival</h1>
@@ -179,7 +225,8 @@ export function HomePage() {
             />
             <button
               type="submit"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground"
+              disabled={busy}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
             >
               <Plus className="size-3.5" />
               Опубликовать новость
@@ -289,7 +336,8 @@ export function HomePage() {
             </div>
             <button
               type="submit"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground"
+              disabled={busy}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
             >
               <Plus className="size-3.5" />
               Добавить победителя
