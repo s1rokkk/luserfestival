@@ -82,7 +82,7 @@ export function JuryPage() {
             Вы по-прежнему можете поддержать фаворитов в зрительском телеголосовании!
           </p>
           <Link
-            to="/"
+            to="/televote"
             className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
           >
             Перейти к телеголосованию
@@ -154,6 +154,11 @@ export function JuryPage() {
               {ownCountry.flag ? `${ownCountry.flag} ` : ""}
               {ownCountry.name}
             </strong>
+            {settings?.stage === "final" && ownCountry.in_final === false && (
+              <span className="ml-1.5 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground">
+                выбыла, но голосует в Финале
+              </span>
+            )}
           </>
         )}
         . Распределите все 8 оценок (
@@ -162,7 +167,7 @@ export function JuryPage() {
       </p>
       <p className="mt-1.5 text-xs text-muted-foreground">
         По желанию вы также можете дополнительно проголосовать как телезритель на вкладке{" "}
-        <Link to="/" className="text-primary underline underline-offset-4">
+        <Link to="/televote" className="text-primary underline underline-offset-4">
           Телеголосование
         </Link>
         .

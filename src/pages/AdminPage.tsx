@@ -243,8 +243,8 @@ export function AdminPage() {
     for (const j of stageJuryVotes) {
       juryMap.set(j.country_id, (juryMap.get(j.country_id) ?? 0) + j.points);
     }
-    return distributeTelevotePool(stageCountries, rawMap, juryMap);
-  }, [stageCountries, stageTvVotes, stageJuryVotes, manualInputs]);
+    return distributeTelevotePool(stageCountries, rawMap, juryMap, countries.length);
+  }, [stageCountries, countries.length, stageTvVotes, stageJuryVotes, manualInputs]);
 
   if (!isAdmin) {
     return (
@@ -537,7 +537,7 @@ export function AdminPage() {
       currentStage === "final"
         ? "Luserfestival-Grand-Final-votes.xlsx"
         : "Luserfestival-Semi-Final-votes.xlsx";
-    exportDouzePointsExcel(rows, jurors, fileName);
+    exportDouzePointsExcel(rows, jurors, fileName, countries);
   }
 
   return (
@@ -1036,7 +1036,7 @@ export function AdminPage() {
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Банк телеголосования: <strong>{pool}</strong> баллов (по 50 от каждой из{" "}
-              {stageCountries.length} стран). Можно оставить пустым (берутся голоса с сайта) или
+              {countries.length} участвующих стран — включая выбывшие). Можно оставить пустым (берутся голоса с сайта) или
               вписать сырые баллы ТВ вручную.
             </p>
           </div>
