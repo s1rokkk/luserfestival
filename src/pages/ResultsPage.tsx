@@ -16,7 +16,11 @@ type StageBlock = {
   participants: number;
 };
 
-function buildBlock(countries: Country[], summary: SummaryRow[]): StageBlock {
+function buildBlock(
+  countries: Country[],
+  summary: SummaryRow[],
+  votingCountriesCount?: number,
+): StageBlock {
   const rawMap = new Map<string, { raw: number; voters: number }>();
   const juryMap = new Map<string, number>();
 
@@ -30,7 +34,7 @@ function buildBlock(countries: Country[], summary: SummaryRow[]): StageBlock {
     juryMap.set(s.country_id, Number(s.jury_points));
   }
 
-  const calc = distributeTelevotePool(countries, rawMap, juryMap);
+  const calc = distributeTelevotePool(countries, rawMap, juryMap, votingCountriesCount);
   return {
     rows: calc.rows,
     pool: calc.pool,
@@ -63,11 +67,11 @@ export function ResultsPage() {
       setHasEliminated(countries.some((c) => c.in_final === false));
 
       if (!finalRes.error && finalRes.data && (settings?.stage === "final" || settings?.show_final_results)) {
-        setFinalBlock(buildBlock(finalists, finalRes.data as SummaryRow[]));
+        setFinalBlock(buildBlock(finalists, finalRes.data as SummaryRow[], countries.length));
       }
 
       if (!semiRes.error && semiRes.data) {
-        setSemiBlock(buildBlock(countries, semiRes.data as SummaryRow[]));
+        setSemiBlock(buildBlock(countries, semiRes.data as SummaryRow[], countries.length));
       }
 
       setLoading(false);
